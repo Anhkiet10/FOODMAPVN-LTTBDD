@@ -77,6 +77,7 @@ fun ProfileRoute(
     onReviewPlaceClick: (placeId: String) -> Unit = {},
     onWishlistClick: () -> Unit = {},
     onMySuggestionsClick: () -> Unit = {},
+    onMyPlacesClick: () -> Unit = {},
     onAdminClick: () -> Unit = {},
     onBusinessClick: () -> Unit = {},
     onNewSuggestionClick: () -> Unit = {},
@@ -101,6 +102,7 @@ fun ProfileRoute(
             onReviewClick = { review -> if (review.placeId.isNotBlank()) onReviewPlaceClick(review.placeId) },
             onWishlistClick = onWishlistClick,
             onMySuggestionsClick = onMySuggestionsClick,
+            onMyPlacesClick = onMyPlacesClick,
             onAdminClick = onAdminClick,
             onBusinessClick = onBusinessClick,
             onNewSuggestionClick = onNewSuggestionClick,
@@ -179,6 +181,7 @@ fun ProfileScreen(
     onReviewClick: (ReviewSummary) -> Unit = {},
     onWishlistClick: () -> Unit = {},
     onMySuggestionsClick: () -> Unit = {},
+    onMyPlacesClick: () -> Unit = {},
     onAdminClick: () -> Unit = {},
     onBusinessClick: () -> Unit = {},
     onNewSuggestionClick: () -> Unit = {},
@@ -273,23 +276,14 @@ fun ProfileScreen(
             MenuDivider()
             MenuRow("Đề xuất quán của tôi", state.mySuggestionCount, onMySuggestionsClick)
             MenuDivider()
-        }
-        // "Tải dữ liệu vùng để dùng offline": tạm ẩn — hạng mục cắt đầu tiên nếu thiếu thời gian (Kế hoạch mục 6)
-        if (state.isAdmin) {
-            MenuRow("Quản trị (duyệt đề xuất, xử lý báo cáo)", null, onAdminClick)
+            MenuRow("Quán của tôi", null, onMyPlacesClick)
             MenuDivider()
         }
-        if (canSeed) {
-            // Chỉ có ở bản debug: nạp app/src/debug/assets/seed-data.json lên Firestore
-            MenuRow("Nạp dữ liệu mẫu (debug, cần role admin)", null, onSeedClick)
-            seedMessage?.let {
-                Text(
-                    it,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(bottom = 8.dp),
-                )
-            }
+        // "Tải dữ liệu vùng để dùng offline": tạm ẩn — hạng mục cắt đầu tiên nếu thiếu thời gian (Kế hoạch mục 6)
+        // Chức năng Admin (duyệt, báo cáo, nạp dữ liệu mẫu) đã chuyển vào khu Quản trị;
+        // ở đây chỉ còn lối quay lại khi Admin đang xem app như người dùng
+        if (state.isAdmin) {
+            MenuRow("Về trang Quản trị", null, onAdminClick)
             MenuDivider()
         }
         Text(

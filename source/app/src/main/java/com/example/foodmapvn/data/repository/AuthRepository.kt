@@ -21,6 +21,9 @@ interface AuthRepository {
     /** true khi tài khoản đang đăng nhập có role = "admin" (users/{uid}). Người 3 dùng cho màn Admin. */
     val isAdmin: Flow<Boolean>
 
+    /** true khi Admin vừa khoá tài khoản đang đăng nhập (users/{uid}.status == "locked"). */
+    val isLocked: Flow<Boolean> get() = kotlinx.coroutines.flow.flowOf(false)
+
     // --- Email / mật khẩu ---
     suspend fun signIn(email: String, password: String): Result<Unit>
     suspend fun register(name: String, email: String, password: String): Result<Unit>

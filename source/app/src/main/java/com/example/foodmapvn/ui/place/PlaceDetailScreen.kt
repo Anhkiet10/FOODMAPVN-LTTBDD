@@ -71,6 +71,8 @@ fun PlaceDetailRoute(
     onAllReviewsClick: (String) -> Unit,
     onDirectionsClick: (PlaceDetail) -> Unit = {},
     modifier: Modifier = Modifier,
+    /** Cờ "Báo cáo quán" (sai thông tin, đã đóng cửa...) -> màn Báo cáo. */
+    onReportClick: (placeId: String) -> Unit = {},
     /** Bấm một món trong "Món của quán" -> Chi tiết đặc sản. */
     onDishClick: (dishId: String) -> Unit = {},
     viewModel: PlaceDetailViewModel = viewModel(factory = PlaceDetailViewModel.Factory),
@@ -93,6 +95,7 @@ fun PlaceDetailRoute(
         onWriteReviewClick = { onWriteReviewClick(place?.id ?: "") },
         onAllReviewsClick = { onAllReviewsClick(place?.id ?: "") },
         onDirectionsClick = { place?.let(onDirectionsClick) },
+        onReportClick = { place?.id?.let { id -> loginGate.requireLogin { onReportClick(id) } } },
         dishes = dishes,
         onDishClick = onDishClick,
         modifier = modifier,
@@ -111,6 +114,7 @@ fun PlaceDetailScreen(
     onAllReviewsClick: () -> Unit,
     onDirectionsClick: () -> Unit = {},
     modifier: Modifier = Modifier,
+    onReportClick: () -> Unit = {},
     dishes: List<PlaceDish> = emptyList(),
     onDishClick: (String) -> Unit = {},
     message: String? = null,
@@ -136,6 +140,13 @@ fun PlaceDetailScreen(
                 },
                 actions = {
                     if (place != null) {
+                        IconButton(onClick = onReportClick) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_flag),
+                                contentDescription = "Báo cáo quán",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                         IconButton(onClick = onToggleSave) {
                             Icon(
                                 painter = painterResource(R.drawable.ic_bookmark),
@@ -158,12 +169,30 @@ fun PlaceDetailScreen(
             return@Scaffold
         }
 
+        val isActive = place.status == "active"
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding),
             contentPadding = PaddingValues(16.dp),
         ) {
+            // Quán bị Admin tạm ngưng / đánh dấu đóng cửa: vẫn xem được (vd. mở từ mục Đã lưu) nhưng báo rõ
+            if (!isActive) {
+                item {
+                    Text(
+                        if (place.status == "closed") "Quán đã đóng cửa – không check-in hay đánh giá được nữa."
+                        else "Quán đang tạm ngưng hiển thị theo quyết định của quản trị viên.",
+                        color = BrickRed,
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 12.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(com.example.foodmapvn.ui.theme.BrickRedSoft)
+                            .padding(12.dp),
+                    )
+                }
+            }
             item {
                 FoodImage(
                     imageUrl = place.imageUrl,
@@ -225,6 +254,11 @@ fun PlaceDetailScreen(
                     InfoTag(R.drawable.ic_check, "${place.checkInCount} check-in")
                 }
                 Spacer(Modifier.height(12.dp))
+                // Mô tả quán (chủ quán / Admin viết) – giống phần mô tả ở Chi tiết đặc sản
+                place.description?.let {
+                    Text(it, style = MaterialTheme.typography.bodyLarge)
+                    Spacer(Modifier.height(12.dp))
+                }
 
                 if (place.hasPriceWarning) {
                     Box(
@@ -275,6 +309,7 @@ fun PlaceDetailScreen(
 
                     Button(
                         onClick = onCheckInClick,
+                        enabled = isActive,
                         colors = ButtonDefaults.buttonColors(containerColor = SuccessGreen),
                         modifier = Modifier.weight(1f),
                         contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp),
@@ -291,6 +326,7 @@ fun PlaceDetailScreen(
 
                     Button(
                         onClick = onWriteReviewClick,
+                        enabled = isActive,
                         colors = ButtonDefaults.buttonColors(containerColor = BrickRed),
                         modifier = Modifier.weight(1f),
                         contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp),
@@ -387,7 +423,7 @@ private fun PlaceDishRow(item: PlaceDish, onClick: () -> Unit) {
     Column(Modifier.fillMaxWidth().clickable(onClick = onClick)) {
         Row(Modifier.padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             FoodImage(
-                imageUrl = item.dish.imageUrl,
+                imageUrl = item.photoUrl,   // chỉ ảnh món của chính quán này (DishPhotos.atPlace)
                 fallbackArt = item.dish.art,
                 modifier = Modifier.size(48.dp).clip(RoundedCornerShape(10.dp)),
             )

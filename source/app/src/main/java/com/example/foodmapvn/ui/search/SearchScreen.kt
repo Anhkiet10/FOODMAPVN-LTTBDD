@@ -225,7 +225,7 @@ fun SearchScreen(
                     0 -> {
                         item { SectionTitle(state.areaName) }
                         if (state.dishes.isEmpty()) item { EmptyTab("Không có món nào khớp ở ${state.areaName}.") }
-                        items(state.dishes, key = { "d-" + it.id }) { dish ->
+                        items(state.dishes, key = { "d-" + it.id + "#" + it.placeId.orEmpty() }) { dish ->
                             DishRow(dish, state.query, onClick = { onDishClick(dish) })
                         }
                     }
@@ -421,7 +421,12 @@ private fun TrustBadge(score: Int) {
 @Composable
 private fun DishRow(dish: Dish, query: String, onClick: () -> Unit) = ResultRow(
     title = highlight(dish.name, query),
-    subtitle = "${dish.verifiedPlaceCount} quán xác thực · ${dish.priceRange}/${dish.priceUnit}",
+    // Món ở một quán cụ thể: tên quán · khoảng cách · giá tại quán
+    subtitle = listOfNotNull(
+        dish.placeName,
+        dish.nearestDistance.takeIf { it.isNotBlank() },
+        dish.placePrice?.let { java.text.NumberFormat.getInstance(java.util.Locale("vi", "VN")).format(it) + "đ" },
+    ).joinToString(" · "),
     onClick = onClick,
     leading = {
         FoodImage(dish.imageUrl, dish.art, Modifier.size(56.dp).clip(RoundedCornerShape(12.dp)))
@@ -434,7 +439,14 @@ private fun PlaceRow(r: PlaceResult, query: String, onClick: () -> Unit) = Resul
     subtitle = listOfNotNull(r.place.address.takeIf { it.isNotBlank() }, r.distance).joinToString(" · "),
     onClick = onClick,
     leading = {
-        Box(
+        val photo = r.place.imageUrl
+        if (photo != null) {
+            coil3.compose.AsyncImage(
+                model = photo, contentDescription = null,
+                contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                modifier = Modifier.size(56.dp).clip(RoundedCornerShape(12.dp)).background(Sand),
+            )
+        } else Box(
             Modifier.size(56.dp).clip(RoundedCornerShape(12.dp)).background(Sand),
             contentAlignment = Alignment.Center,
         ) {
@@ -493,7 +505,7 @@ private fun SearchPreview() {
                 dishes = listOf(Dish("bun-bo-hue", "Bún bò Huế", 12, "350 m", priceRange = "35.000–50.000đ", priceUnit = "tô", art = FoodArtType.BUN_BO)),
                 places = listOf(
                     PlaceResult(
-                        PlaceSummary("p1", "Bún bò Mẫu A (Mẫu)", "Phú Hội", LatLng(16.46, 107.59), "06:00", "21:00", 89, true, false, 4.6, listOf("bun-bo-hue")),
+                        PlaceSummary("p1", "Bún bò Huế Dì Hai", "Phú Hội", LatLng(16.46, 107.59), "06:00", "21:00", 89, true, false, 4.6, listOf("bun-bo-hue")),
                         "350 m", true,
                     )
                 ),

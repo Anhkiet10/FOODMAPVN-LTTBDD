@@ -8,6 +8,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -98,15 +99,25 @@ fun SuggestionNewRoute(
             onContinue = vm::goToForm,
             onBack = onBack,
             snackbar = snackbar,
+            recenterKey = state.recenterKey,
+            tooCloseName = state.tooCloseName,
+            locating = state.locating,
+            onMyLocation = vm::goToMyLocation,
         )
         SuggestionStep.FORM -> Step2Form(
             state = state,
             onName = vm::setName,
             onAddress = vm::setAddress,
             onDish = vm::setDishId,
+            onDishText = vm::setDishText,
             onPrice = vm::setPriceText,
-            onHours = vm::setOpenHours,
+            onOpenTime = vm::setOpenTime,
+            onCloseTime = vm::setCloseTime,
             onPhoto = vm::setPhoto,
+            onAddPhotos = vm::addPhotos,
+            onRemovePhoto = vm::removePhoto,
+            onCategory = vm::setCategory,
+            onDescription = vm::setDescription,
             onSubmit = vm::submit,
             onBack = vm::backToMap,
             snackbar = snackbar,
@@ -125,6 +136,10 @@ private fun Step1Map(
     onContinue: () -> Unit,
     onBack: () -> Unit,
     snackbar: SnackbarHostState,
+    recenterKey: Int = 0,
+    tooCloseName: String? = null,
+    locating: Boolean = false,
+    onMyLocation: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val mapView = remember { MapView(context).apply { onCreate(null) } }
@@ -165,6 +180,11 @@ private fun Step1Map(
                     .padding(16.dp),
             ) {
                 when {
+                    tooCloseName != null -> Text(
+                        "⛔ Trùng vị trí quán \"$tooCloseName\" (dưới 2 m) – dời ghim ra xa hơn",
+                        color = Color(0xFFC62828),
+                        style = MaterialTheme.typography.bodySmall,
+                    )
                     nearby.isNotEmpty() -> Text(
                         "⚠ Có thể trùng: ${nearby.joinToString { it.name }} (≤ 15 m)",
                         color = Amber,
@@ -205,6 +225,27 @@ private fun Step1Map(
                 },
                 modifier = Modifier.fillMaxSize(),
             )
+            LaunchedEffect(recenterKey) {
+                if (recenterKey > 0) mapView.getMapAsync { m ->
+                    m.animateCamera(CameraUpdateFactory.newLatLngZoom(MapLatLng(lat, lng), 16.0))
+                }
+            }
+            // Nút "Vị trí của tôi"
+            Box(
+                Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(16.dp)
+                    .size(48.dp)
+                    .clip(androidx.compose.foundation.shape.CircleShape)
+                    .background(Color.White)
+                    .clickable(enabled = !locating, onClick = onMyLocation),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    painterResource(R.drawable.ic_my_location), contentDescription = "Vị trí của tôi",
+                    tint = if (locating) Color.Gray else BrickRed,
+                )
+            }
             Icon(
                 painterResource(R.drawable.ic_place),
                 contentDescription = "Ghim",
@@ -236,14 +277,21 @@ private fun Step2Form(
     onName: (String) -> Unit,
     onAddress: (String) -> Unit,
     onDish: (String) -> Unit,
+    onDishText: (String) -> Unit,
     onPrice: (String) -> Unit,
-    onHours: (String) -> Unit,
+    onOpenTime: (String) -> Unit,
+    onCloseTime: (String) -> Unit,
     onPhoto: (Uri?) -> Unit,
+    onAddPhotos: (List<Uri>) -> Unit = {},
+    onRemovePhoto: (Uri) -> Unit = {},
+    onCategory: (com.example.foodmapvn.data.model.FoodCategory) -> Unit = {},
+    onDescription: (String) -> Unit = {},
     onSubmit: () -> Unit,
     onBack: () -> Unit,
     snackbar: SnackbarHostState,
 ) {
-    val pick = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { onPhoto(it) }
+    // Chọn nhiều ảnh một lần (tối đa 5 tính cả ảnh đã chọn)
+    val pick = rememberLauncherForActivityResult(ActivityResultContracts.GetMultipleContents()) { onAddPhotos(it) }
 
     Scaffold(
         topBar = {
@@ -274,40 +322,81 @@ private fun Step2Form(
             )
             OutlinedTextField(state.name, onName, label = { Text("Tên quán *") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
             OutlinedTextField(state.address, onAddress, label = { Text("Địa chỉ *") }, modifier = Modifier.fillMaxWidth())
-            Text("Món chính *", fontWeight = FontWeight.SemiBold)
-            if (state.dishes.isEmpty()) {
-                Text("Vùng này chưa có món — chọn Huế ở Khám phá.", color = Amber, style = MaterialTheme.typography.bodySmall)
-            } else {
+            // Món chính: người dùng tự nhập; gõ trùng món có sẵn của vùng thì nối vào món đó
+            OutlinedTextField(
+                state.dishText, onDishText,
+                label = { Text("Món chính *") },
+                placeholder = { Text("Vd. Bò nướng lá lốt") },
+                supportingText = {
+                    Text(
+                        if (state.dishText.isBlank()) "Nhập tên món quán bán chính"
+                        else if (state.selectedDishId != null) "✓ Trùng món có sẵn của vùng"
+                        else "Món mới – Admin sẽ thêm vào danh mục khi duyệt",
+                    )
+                },
+                modifier = Modifier.fillMaxWidth(), singleLine = true,
+            )
+            val q = state.dishText.trim()
+            val hints = if (q.length < 1 || state.selectedDishId != null) emptyList()
+            else state.dishes.filter { it.name.contains(q, ignoreCase = true) }.take(6)
+            if (hints.isNotEmpty()) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    state.dishes.forEach { d: Dish ->
-                        FilterChip(
-                            selected = d.id == state.selectedDishId,
-                            onClick = { onDish(d.id) },
-                            label = { Text(d.name) },
-                        )
+                    hints.forEach { d: Dish ->
+                        FilterChip(selected = false, onClick = { onDish(d.id) }, label = { Text(d.name) })
                     }
                 }
             }
             OutlinedTextField(state.priceText, onPrice, label = { Text("Giá (đồng)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-            OutlinedTextField(state.openHours, onHours, label = { Text("Giờ mở (06:00–14:00)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+            OutlinedTextField(
+                state.description, onDescription,
+                label = { Text("Mô tả quán") },
+                placeholder = { Text("Vd. Quán gia đình, nước dùng hầm xương, người địa phương hay ăn sáng") },
+                supportingText = { Text("${state.description.length}/1000 · hiện ở trang quán sau khi được duyệt") },
+                minLines = 3, modifier = Modifier.fillMaxWidth(),
+            )
+            // Giờ mở cửa: chọn bằng đồng hồ, 2 ô riêng
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                com.example.foodmapvn.ui.components.ClockTimeField("Giờ mở cửa", state.openTime, onOpenTime, Modifier.weight(1f))
+                com.example.foodmapvn.ui.components.ClockTimeField("Giờ đóng cửa", state.closeTime, onCloseTime, Modifier.weight(1f))
+            }
 
-            Text("Ảnh quán", fontWeight = FontWeight.SemiBold)
-            Box(
-                Modifier
-                    .size(96.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(12.dp))
-                    .clickable { pick.launch("image/*") },
-                contentAlignment = Alignment.Center,
-            ) {
-                when {
-                    state.uploading -> CircularProgressIndicator(Modifier.size(28.dp))
-                    state.photoUri != null -> AsyncImage(
-                        state.photoUri, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop,
-                    )
-                    else -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Icon(painterResource(R.drawable.ic_add), null)
-                        Text("Thêm", style = MaterialTheme.typography.labelSmall)
+            Text("Loại món * (icon trên bản đồ)", fontWeight = FontWeight.SemiBold)
+            com.example.foodmapvn.ui.components.CategoryPicker(state.category, onCategory)
+
+            Text(
+                "Ảnh quán * (${state.photoUris.size}/${SuggestionViewModel.MAX_PHOTOS}, ít nhất 1 ảnh)",
+                fontWeight = FontWeight.SemiBold,
+            )
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                state.photoUris.forEach { uri ->
+                    Box(Modifier.size(96.dp).clip(RoundedCornerShape(12.dp))) {
+                        AsyncImage(uri, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                        Box(
+                            Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(4.dp)
+                                .size(26.dp)
+                                .clip(androidx.compose.foundation.shape.CircleShape)
+                                .background(Color.Black.copy(alpha = 0.55f))
+                                .clickable(enabled = !state.uploading) { onRemovePhoto(uri) },
+                            contentAlignment = Alignment.Center,
+                        ) { Icon(painterResource(R.drawable.ic_close), "Bỏ ảnh", tint = Color.White, modifier = Modifier.size(16.dp)) }
+                    }
+                }
+                if (state.photoUris.size < SuggestionViewModel.MAX_PHOTOS) {
+                    Box(
+                        Modifier
+                            .size(96.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(12.dp))
+                            .clickable(enabled = !state.uploading) { pick.launch("image/*") },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        if (state.uploading) CircularProgressIndicator(Modifier.size(28.dp))
+                        else Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Icon(painterResource(R.drawable.ic_add), null)
+                            Text("Thêm", style = MaterialTheme.typography.labelSmall)
+                        }
                     }
                 }
             }
@@ -321,7 +410,7 @@ private fun Step2Form(
                 if (state.submitting || state.uploading) {
                     CircularProgressIndicator(Modifier.size(20.dp), color = Color.White, strokeWidth = 2.dp)
                     Spacer(Modifier.size(8.dp))
-                    Text(if (state.uploading) "Đang tải ảnh…" else "Đang gửi…")
+                    Text(if (state.uploading) "Đang tải ảnh ${state.uploadProgress ?: ""}…" else "Đang gửi…")
                 } else Text("Gửi đề xuất")
             }
             OutlinedButton(onClick = onBack, modifier = Modifier.fillMaxWidth()) {

@@ -33,6 +33,10 @@ fun DocumentSnapshot.toPlaceSuggestion(): PlaceSuggestion? {
             else -> SuggestionStatus.PENDING
         },
         rejectReason = str("rejectReason"),
+        dishName = str("dishName"),
+        photos = strings("photos").ifEmpty { listOfNotNull(str("photoUrl")) },
+        category = str("category"),
+        description = str("description"),
         createdAt = time("createdAt")?.toDate()
             ?.let { SimpleDateFormat("dd/MM/yyyy", Locale.US).format(it) } ?: "",
     )
@@ -52,7 +56,11 @@ fun DocumentSnapshot.toNotificationItem(): NotificationItem = NotificationItem(
 
 // ----- Admin: vùng, món, người dùng -----
 fun DocumentSnapshot.toAdminRegion(): AdminRegion =
-    AdminRegion(id, str("name") ?: id, int("dishCount"), int("placeCount"))
+    AdminRegion(
+        id, str("name") ?: id, int("dishCount"), int("placeCount"),
+        center = geo("center")?.let { LatLng(it.latitude, it.longitude) },
+        hidden = str("status") == "hidden",
+    )
 
 fun DocumentSnapshot.toAdminDish(): AdminDish {
     val lo = int("priceP25") / 1000
@@ -62,6 +70,14 @@ fun DocumentSnapshot.toAdminDish(): AdminDish {
         priceText = if (hi > 0) "$lo – ${hi}k" else "—",
         placeCount = int("verifiedPlaceCount"),
         visible = str("status") != "hidden",
+        art = str("art")?.let { runCatching { com.example.foodmapvn.data.model.FoodArtType.valueOf(it) }.getOrNull() }
+            ?: com.example.foodmapvn.data.model.FoodArtType.BUN_BO,
+        imageUrl = str("imageUrl"),
+        unit = str("unit") ?: "tô",
+        description = str("description"),
+        category = str("category"),
+        bestTime = str("bestTime"),
+        photos = strings("photos").ifEmpty { listOfNotNull(str("imageUrl")) },
     )
 }
 
@@ -70,4 +86,25 @@ fun DocumentSnapshot.toAdminUser(): AdminUser = AdminUser(
     email = str("email") ?: str("phone") ?: "",
     isAdmin = str("role") == "admin",
     locked = str("status") == "locked",
+    avatarUrl = str("avatarUrl"),
+    authProvider = str("authProvider"),
 )
+/** appeals/{id} -> kháng cáo của chủ quán; null nếu thiếu quán / chủ quán. */
+fun DocumentSnapshot.toAppeal(): com.example.foodmapvn.data.model.PlaceAppeal? {
+    val placeId = str("placeId") ?: return null
+    val ownerId = str("ownerId") ?: return null
+    return com.example.foodmapvn.data.model.PlaceAppeal(
+        id = id,
+        placeId = placeId,
+        placeName = str("placeName") ?: "—",
+        regionId = str("regionId").orEmpty(),
+        ownerId = ownerId,
+        ownerName = str("ownerName") ?: "Chủ quán",
+        placeStatus = str("placeStatus") ?: "hidden",
+        statusReason = str("statusReason"),
+        message = str("message").orEmpty(),
+        status = com.example.foodmapvn.data.model.AppealStatus.from(str("status")),
+        rejectReason = str("rejectReason"),
+        createdAtMillis = runCatching { getTimestamp("createdAt")?.toDate()?.time }.getOrNull(),
+    )
+}

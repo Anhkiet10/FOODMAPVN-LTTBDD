@@ -17,6 +17,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -29,6 +30,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
+import com.example.foodmapvn.R
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -36,12 +39,15 @@ import androidx.compose.ui.unit.sp
 import com.example.foodmapvn.data.model.NotificationItem
 import com.example.foodmapvn.data.model.NotificationType
 import com.example.foodmapvn.data.repository.NotificationRepository
+import com.example.foodmapvn.ui.components.ScreenHeader
 import com.example.foodmapvn.ui.theme.BrickRed
 import com.example.foodmapvn.ui.theme.BrickRedSoft
 import com.example.foodmapvn.ui.theme.Ink
 import com.example.foodmapvn.ui.theme.InkSecondary
 import com.example.foodmapvn.ui.theme.InkTertiary
 import com.example.foodmapvn.ui.theme.SandDark
+import com.example.foodmapvn.ui.theme.SuccessGreen
+import com.example.foodmapvn.ui.theme.Amber
 import kotlinx.coroutines.launch
 
 /** UC-16: danh sách thông báo + đánh dấu đã đọc (từng cái hoặc tất cả). */
@@ -50,6 +56,10 @@ fun NotificationsRoute(
     repository: NotificationRepository,
     onBack: () -> Unit,
     onPlaceClick: (placeId: String) -> Unit,
+    /** Đề xuất bị từ chối -> mở "Đề xuất của tôi" để xem lý do. */
+    onSuggestionClick: () -> Unit = {},
+    /** Thông báo về quán của chủ quán -> mở "Quán của tôi". */
+    onMyPlacesClick: () -> Unit = {},
 ) {
     val flow = remember(repository) { repository.getNotifications() }
     val items by flow.collectAsState(initial = emptyList())
@@ -58,13 +68,7 @@ fun NotificationsRoute(
 
     Scaffold(containerColor = Color.White) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    Modifier.size(36.dp).clip(CircleShape).background(SandDark).clickable(onClick = onBack),
-                    contentAlignment = Alignment.Center,
-                ) { Text("←", fontSize = 18.sp, color = Ink) }
-                Spacer(Modifier.width(10.dp))
-                Text("Thông báo", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Ink, modifier = Modifier.weight(1f))
+            ScreenHeader("Thông báo", onBack) {
                 if (unread > 0) {
                     TextButton(onClick = { scope.launch { repository.markAllRead() } }) {
                         Text("Đọc tất cả", color = BrickRed, fontSize = 13.sp)
@@ -82,7 +86,19 @@ fun NotificationsRoute(
                     NotificationRow(n) {
                         if (!n.read) scope.launch { repository.markRead(n.id) }
                         // Đề xuất được duyệt: mở thẳng quán mới tạo
-                        if (n.type == NotificationType.SUGGESTION_APPROVED && !n.refId.isNullOrBlank()) onPlaceClick(n.refId)
+                        when {
+                            n.type == NotificationType.SUGGESTION_APPROVED && !n.refId.isNullOrBlank() -> onPlaceClick(n.refId)
+                            n.type == NotificationType.SUGGESTION_REJECTED -> onSuggestionClick()
+                            n.type == NotificationType.PRICE_WARNING && !n.refId.isNullOrBlank() -> onPlaceClick(n.refId)
+                            n.type == NotificationType.DISH_APPROVED && !n.refId.isNullOrBlank() -> onPlaceClick(n.refId)
+                            n.type == NotificationType.PLACE_REOPENED && !n.refId.isNullOrBlank() -> onPlaceClick(n.refId)
+                            // Quán bị tạm ngưng / đóng / cảnh cáo, kháng cáo bị từ chối -> "Quán của tôi" để xem lý do và kháng cáo
+                            n.type in setOf(
+                                NotificationType.PLACE_SUSPENDED, NotificationType.PLACE_CLOSED,
+                                NotificationType.PLACE_WARNED, NotificationType.APPEAL_REJECTED, NotificationType.DISH_REJECTED,
+                                NotificationType.BUSINESS_APPROVED, NotificationType.BUSINESS_REVOKED,
+                            ) -> onMyPlacesClick()
+                        }
                     }
                 }
             }
@@ -98,12 +114,42 @@ private fun NotificationRow(n: NotificationItem, onClick: () -> Unit) {
             .clickable(onClick = onClick).padding(14.dp),
         verticalAlignment = Alignment.Top,
     ) {
-        Box(Modifier.padding(top = 6.dp).size(8.dp).clip(CircleShape).background(if (n.read) Color.Transparent else BrickRed))
-        Spacer(Modifier.width(10.dp))
+        Box(
+            Modifier.size(40.dp).clip(CircleShape).background(if (n.read) SandDark else Color.White),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(painterResource(n.type.icon()), contentDescription = null, tint = n.type.tint(), modifier = Modifier.size(20.dp))
+        }
+        Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(n.title, fontSize = 14.sp, fontWeight = if (n.read) FontWeight.Normal else FontWeight.Bold, color = Ink)
             if (!n.body.isNullOrBlank()) Text(n.body, fontSize = 13.sp, color = InkSecondary)
             if (n.createdAt != null) Text(n.createdAt, fontSize = 11.sp, color = InkTertiary, modifier = Modifier.padding(top = 4.dp))
         }
     }
+}
+
+private fun NotificationType.icon(): Int = when (this) {
+    NotificationType.SUGGESTION_APPROVED -> R.drawable.ic_check
+    NotificationType.SUGGESTION_REJECTED -> R.drawable.ic_close
+    NotificationType.BADGE -> R.drawable.ic_verified
+    NotificationType.HELPFUL -> R.drawable.ic_star
+    NotificationType.PRICE_WARNING -> R.drawable.ic_flag
+    NotificationType.DISH_APPROVED -> R.drawable.ic_check
+    NotificationType.DISH_REJECTED -> R.drawable.ic_close
+    NotificationType.PLACE_SUSPENDED, NotificationType.PLACE_CLOSED, NotificationType.PLACE_WARNED -> R.drawable.ic_flag
+    NotificationType.PLACE_REOPENED -> R.drawable.ic_check
+    NotificationType.APPEAL_REJECTED -> R.drawable.ic_close
+    NotificationType.BUSINESS_APPROVED -> R.drawable.ic_verified
+    NotificationType.BUSINESS_REJECTED, NotificationType.BUSINESS_REVOKED -> R.drawable.ic_close
+}
+
+private fun NotificationType.tint(): Color = when (this) {
+    NotificationType.SUGGESTION_APPROVED, NotificationType.BADGE, NotificationType.DISH_APPROVED, NotificationType.PLACE_REOPENED -> SuccessGreen
+    NotificationType.SUGGESTION_REJECTED, NotificationType.PRICE_WARNING, NotificationType.DISH_REJECTED,
+    NotificationType.PLACE_SUSPENDED, NotificationType.PLACE_CLOSED, NotificationType.APPEAL_REJECTED -> BrickRed
+    NotificationType.PLACE_WARNED -> Amber
+    NotificationType.BUSINESS_APPROVED -> SuccessGreen
+    NotificationType.BUSINESS_REJECTED, NotificationType.BUSINESS_REVOKED -> BrickRed
+    NotificationType.HELPFUL -> Amber
 }

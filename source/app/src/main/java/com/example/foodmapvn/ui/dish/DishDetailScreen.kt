@@ -93,6 +93,8 @@ fun DishDetailRoute(
     onShowOnMap: (placeId: String?) -> Unit = {},
     /** Mở từ "Món của quán" ở Chi tiết quán -> quán đó. */
     fromPlaceId: String? = null,
+    /** true = màn ngay trước là Chi tiết của chính quán [fromPlaceId] -> "Xem quán" chỉ cần quay lại. */
+    backIsFromPlace: Boolean = false,
     viewModel: DishDetailViewModel = viewModel(factory = DishDetailViewModel.Factory),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -109,13 +111,13 @@ fun DishDetailRoute(
         // Lưu món cần tài khoản: Khách được đưa sang Đăng nhập rồi quay lại đây
         onToggleSave = { loginGate.requireLogin { viewModel.toggleSave() } },
         onMessageShown = viewModel::onMessageShown,
-        onShowOnMap = { onShowOnMap(fromPlaceId ?: state.places.firstOrNull()?.place?.id) },
+        onShowOnMap = { onShowOnMap(state.homePlaceId ?: state.places.firstOrNull()?.place?.id) },
         // "Xem quán": mở Chi tiết quán. Đến từ "Món của quán" -> quay về đúng quán đó (không mở chồng thêm màn)
         onViewPlace = {
-            val target = fromPlaceId ?: state.places.firstOrNull()?.place?.id
+            val target = fromPlaceId ?: state.homePlaceId
             when {
                 target == null -> Unit
-                target == fromPlaceId -> onBack()
+                target == fromPlaceId && backIsFromPlace -> onBack()
                 else -> onPlaceClick(target)
             }
         },
@@ -152,7 +154,7 @@ fun DishDetailScreen(
         snackbarHost = { SnackbarHost(snackbar) },
         bottomBar = {
             if (state.dish != null) MapBar(
-                hasPlace = state.places.isNotEmpty(),
+                hasPlace = state.homePlaceId != null,
                 onViewPlace = onViewPlace,
                 onShowOnMap = onShowOnMap,
             )
@@ -175,6 +177,8 @@ fun DishDetailScreen(
                 onShowOnMap = onShowOnMap,
                 onShare = { onShare(state.dish) },
                 contentPadding = padding,
+                nearPlaceName = state.nearPlaceName,
+                shownPhotos = state.shownPhotos,
             )
         }
     }
@@ -205,6 +209,8 @@ private fun DishContent(
     onShowOnMap: () -> Unit,
     onShare: () -> Unit,
     contentPadding: PaddingValues,
+    nearPlaceName: String? = null,
+    shownPhotos: List<String> = emptyList(),
 ) {
     val regionName = remember(dish.regionId) { VietnamProvinces.all.firstOrNull { it.id == dish.regionId }?.name.orEmpty() }
     LazyColumn(
@@ -214,8 +220,9 @@ private fun DishContent(
         // Ảnh lớn + nút tròn trắng: quay lại / chia sẻ / lưu (Figma)
         item {
             Box {
+                // Chỉ ảnh cài cho món này (hoặc ảnh món của quán đang xem); chưa có -> hình minh hoạ
                 FoodImage(
-                    imageUrl = dish.imageUrl,
+                    imageUrl = shownPhotos.firstOrNull(),
                     fallbackArt = dish.art,
                     modifier = Modifier.fillMaxWidth().height(250.dp),
                 )
@@ -295,6 +302,21 @@ private fun DishContent(
                             .padding(horizontal = 12.dp, vertical = 7.dp),
                     )
                 }
+                // Ảnh món (2–5 ảnh): dải ảnh vuốt ngang dưới tiêu đề
+                if (shownPhotos.size > 1) {
+                    androidx.compose.foundation.lazy.LazyRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.padding(bottom = 12.dp),
+                    ) {
+                        items(shownPhotos.size) { i ->
+                            coil3.compose.AsyncImage(
+                                model = shownPhotos[i], contentDescription = null,
+                                contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                                modifier = Modifier.size(96.dp).clip(RoundedCornerShape(12.dp)),
+                            )
+                        }
+                    }
+                }
                 if (dish.description.isNotBlank()) {
                     Text(dish.description, fontSize = 15.sp, lineHeight = 22.sp, color = Ink)
                 }
@@ -333,7 +355,20 @@ private fun DishContent(
         item {
             Column(Modifier.offset(y = (-12).dp)) {
                 Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("Quán ngon gần bạn", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Ink, modifier = Modifier.weight(1f))
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            if (nearPlaceName != null) "Món ngon gần quán" else "Quán ngon gần bạn",
+                            fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Ink,
+                        )
+                        Text(
+                            when {
+                                nearPlaceName != null -> "5 quán gần nhất quanh $nearPlaceName (trong 20 km)"
+                                hasLocation -> "5 quán gần bạn nhất (trong 20 km)"
+                                else -> "Quán nổi bật trong khu vực"
+                            },
+                            fontSize = 13.sp, color = InkSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                     Text(
                         "Xem bản đồ",
                         color = BrickRed,
@@ -374,7 +409,7 @@ private fun DishContent(
         if (places.isEmpty()) {
             item {
                 Text(
-                    "Chưa có quán nào bán món này trên bản đồ.",
+                    if (nearPlaceName != null) "Chưa có quán nào khác trong vòng 20 km quanh $nearPlaceName." else "Chưa có quán nào khác trong vòng 20 km.",
                     fontSize = 14.sp,
                     color = InkSecondary,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
@@ -423,14 +458,15 @@ private fun PlaceRow(item: DishPlace, dish: DishDetail, onClick: () -> Unit) {
             .padding(start = 16.dp, top = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        // Ảnh món thu nhỏ, viền màu uy tín (giữ quy ước vòng uy tín của ghim bản đồ)
+        // Ảnh của quán (ảnh món chụp tại quán nếu quán chưa có ảnh), viền màu uy tín như ghim bản đồ
         Box(
             Modifier
                 .size(56.dp)
                 .clip(RoundedCornerShape(12.dp))
                 .border(2.dp, trustColor(p), RoundedCornerShape(12.dp))
         ) {
-            FoodImage(dish.imageUrl, dish.art, Modifier.fillMaxSize())
+            // Dòng quán -> chỉ ảnh quán (không dùng ảnh món làm ảnh quán)
+            FoodImage(p.imageUrl, dish.art, Modifier.fillMaxSize())
         }
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
@@ -440,6 +476,7 @@ private fun PlaceRow(item: DishPlace, dish: DishDetail, onClick: () -> Unit) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         val parts = buildList {
                             if (warn) add("Giá cao hơn mặt bằng")
+                            if (dish.id in p.dishIds) add("Có món này")
                             item.distanceMeters?.let { add(GeoUtils.formatDistance(it)) }
                             when (item.isOpen) {
                                 true -> add("Đang mở")
@@ -552,7 +589,7 @@ private fun DishDetailPreview() {
             state = DishDetailUiState(
                 isLoading = false, dish = dish,
                 places = listOf(
-                    DishPlace(place("a", "Bún bò Mẫu A (Mẫu)", 89, true), 350.0, 45_000, true),
+                    DishPlace(place("a", "Bún bò Huế Dì Hai", 89, true), 350.0, 45_000, true),
                     DishPlace(place("b", "Bún bò bà Nga", 0, false), 1200.0, null, null),
                 ),
                 hasLocation = true,

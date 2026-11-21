@@ -21,6 +21,16 @@ data class PlaceDetail(
     val minPriceByDish: Map<String, Long> = emptyMap(),
     val isSaved: Boolean = false,
     val regionId: String = "",
+    /** active | hidden (Admin tạm ngưng) | closed (đã đóng cửa). */
+    val status: String = "active",
+    /** Mô tả quán (chủ quán / Admin viết), hiện dưới tên quán ở Chi tiết quán. */
+    val description: String? = null,
+    /** Ảnh món chụp tại quán (menu[].photos): dishId -> ảnh đầu. */
+    val dishPhotoByDish: Map<String, String> = emptyMap(),
+    /** Chủ quán (places.suggestedBy). */
+    val ownerId: String? = null,
+    /** Món của quán (menu[]) theo dishId. */
+    val menuByDish: Map<String, MenuInfo> = emptyMap(),
 )
 
 /** Đánh giá của quán (UC-11, UC-13). */

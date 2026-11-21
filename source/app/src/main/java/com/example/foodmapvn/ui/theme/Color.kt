@@ -31,3 +31,4 @@ val DishBrown = Color(0xFF5A3622)
 val SuccessGreen = Color(0xFF2F7D4F)
 val SuccessGreenSoft = Color(0xFFE7F3EC)
 val Amber = Color(0xFFC4862C)
+val AmberSoft = Color(0xFFFBEFD9)        // nền nhãn "Chờ duyệt"

@@ -20,6 +20,13 @@ service cloud.firestore {
       return signedIn() &&
         get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin';
     }
+    // Tài khoản không bị Admin khoá (users/{uid}.status != 'locked'): mọi thao tác ghi của người dùng đều cần.
+    // App cũng tự đăng xuất người bị khoá, nhưng điều kiện này chặn cả khi gọi thẳng API.
+    function notLocked() {
+      return signedIn()
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.status != 'locked';
+    }
     function onlyChanges(fields) {
       return request.resource.data.diff(resource.data).affectedKeys().hasOnly(fields);
     }
@@ -68,6 +75,7 @@ service cloud.firestore {
         && (!('art' in d) || d.art in ['BUN_BO', 'CHE', 'COM_HEN'])
         && optStr(d, 'description') && optStr(d, 'bestTime') && optStr(d, 'imageUrl') && optStr(d, 'nearestHint')
         && optList(d, 'tips') && optList(d, 'photos')
+        && (!('photos' in d) || d.photos == null || d.photos.size() <= 5)   // ảnh món: tối đa 5
         && optInt(d, 'priceP25') && optInt(d, 'priceP75') && optCategory(d);
     }
 
@@ -80,7 +88,8 @@ service cloud.firestore {
         && reqInt(d, 'reviewCount') && reqInt(d, 'checkInCount')
         && reqList(d, 'dishIds') && reqTime(d, 'createdAt')
         && optStr(d, 'openTime') && optStr(d, 'closeTime') && optStr(d, 'suggestedBy')
-        && optNum(d, 'ratingAvg') && optList(d, 'menu') && optList(d, 'photos') && optCategory(d);
+        && optNum(d, 'ratingAvg') && optList(d, 'menu') && optList(d, 'photos') && optCategory(d)
+        && (!('description' in d) || d.description == null || (d.description is string && d.description.size() <= 1000));
     }
 
     function isValidReview(d) {
@@ -131,7 +140,10 @@ service cloud.firestore {
     }
 
     function isValidNotification(d) {
-      return oneOf(d, 'type', ['SUGGESTION_APPROVED', 'SUGGESTION_REJECTED', 'BADGE', 'HELPFUL', 'PRICE_WARNING'])
+      return oneOf(d, 'type', ['SUGGESTION_APPROVED', 'SUGGESTION_REJECTED', 'BADGE', 'HELPFUL', 'PRICE_WARNING',
+                              'DISH_APPROVED', 'DISH_REJECTED',
+                              'PLACE_SUSPENDED', 'PLACE_CLOSED', 'PLACE_WARNED', 'PLACE_REOPENED', 'APPEAL_REJECTED',
+                              'BUSINESS_APPROVED', 'BUSINESS_REJECTED', 'BUSINESS_REVOKED'])
         && reqStr(d, 'title') && reqBool(d, 'read') && reqTime(d, 'createdAt')
         && optStr(d, 'body') && optStr(d, 'refId');
     }
@@ -179,6 +191,19 @@ service cloud.firestore {
       allow read: if true;
       allow create, update: if isAdmin() && isValidDish(request.resource.data)
         && regionExists(request.resource.data.regionId);
+      // Chủ quán thêm món mới cho quán của mình: luôn vào "bản nháp" (hidden) chờ Admin duyệt
+      allow create: if isApprovedBusiness() && notLocked() && isValidDish(request.resource.data)
+        && request.resource.data.status == 'hidden'
+        && request.resource.data.get('reviewStatus', 'pending') == 'pending'
+        && request.resource.data.createdBy == request.auth.uid
+        && regionExists(request.resource.data.regionId);
+      // ...và sửa đầy đủ thông tin món đó khi món còn là bản nháp của chính mình
+      allow update: if isApprovedBusiness() && notLocked() && isValidDish(request.resource.data)
+        && resource.data.createdBy == request.auth.uid && resource.data.status == 'hidden'
+        && request.resource.data.status == 'hidden'
+        && request.resource.data.get('reviewStatus', 'pending') == 'pending'
+        && request.resource.data.createdBy == request.auth.uid
+        && request.resource.data.regionId == resource.data.regionId;
       allow delete: if isAdmin();
     }
     match /config/{id} {
@@ -193,8 +218,16 @@ service cloud.firestore {
       allow delete: if isAdmin();
       allow create: if isAdmin() && isValidPlace(request.resource.data)
         && regionExists(request.resource.data.regionId);
-      allow update: if isValidPlace(request.resource.data) && (isAdmin() || (signedIn() && onlyChanges(
-        ['trustScore', 'ratingAvg', 'reviewCount', 'checkInCount', 'priceWarning', 'isVerified'])));
+      allow update: if isValidPlace(request.resource.data) && (isAdmin() || (notLocked() && onlyChanges(
+        ['trustScore', 'ratingAvg', 'reviewCount', 'checkInCount', 'priceWarning', 'isVerified']))
+        // "Quán của tôi": chủ quán (người đề xuất, doanh nghiệp đã xác minh) sửa thông tin hiển thị của quán:
+        // tên, địa chỉ, vị trí, loại món, ảnh (1–5), món + giá, giờ mở cửa. Không đụng uy tín / trạng thái.
+        || (isApprovedBusiness() && notLocked()
+            && resource.data.suggestedBy == request.auth.uid
+            && onlyChanges(['name', 'address', 'location', 'category', 'description', 'photos', 'dishIds', 'menu',
+                            'minPriceByDish', 'openTime', 'closeTime'])
+            && request.resource.data.photos is list
+            && request.resource.data.photos.size() >= 1 && request.resource.data.photos.size() <= 5));
     }
 
     // Đánh giá: id = "{placeId}_{uid}" -> mỗi người 1 đánh giá / quán (BR-04)
@@ -202,7 +235,7 @@ service cloud.firestore {
       allow read: if true;
       allow create, update: if isValidReview(request.resource.data) && (
         isAdmin() || (
-          signedIn()
+          notLocked()
           && request.resource.data.userId == request.auth.uid
           && reviewId == request.resource.data.placeId + '_' + request.auth.uid))
         && placeExists(request.resource.data.placeId);
@@ -210,14 +243,14 @@ service cloud.firestore {
 
       match /helpful/{uid} {
         allow read: if true;
-        allow create, delete: if isOwner(uid);
+        allow create, delete: if isOwner(uid) && notLocked();
       }
     }
 
     // Check-in: chỉ tạo cho chính mình, không sửa được
     match /checkins/{id} {
       allow read: if signedIn();
-      allow create: if signedIn()
+      allow create: if notLocked()
         && request.resource.data.userId == request.auth.uid
         && isValidCheckIn(request.resource.data)
         && placeExists(request.resource.data.placeId);
@@ -236,11 +269,11 @@ service cloud.firestore {
 
       match /wishlist/{dishId} {
         allow read, delete: if isOwner(uid) || isAdmin();
-        allow create, update: if (isOwner(uid) || isAdmin()) && isValidWishlist(request.resource.data);
+        allow create, update: if ((isOwner(uid) && notLocked()) || isAdmin()) && isValidWishlist(request.resource.data);
       }
       match /savedPlaces/{placeId} {
         allow read, delete: if isOwner(uid) || isAdmin();
-        allow create, update: if (isOwner(uid) || isAdmin()) && isValidSavedPlace(request.resource.data);
+        allow create, update: if ((isOwner(uid) && notLocked()) || isAdmin()) && isValidSavedPlace(request.resource.data);
       }
       match /badges/{regionId} {
         allow read, delete: if isOwner(uid) || isAdmin();
@@ -268,12 +301,12 @@ service cloud.firestore {
     // chỉ Admin đổi sang approved/rejected.
     match /businesses/{uid} {
       allow read: if isOwner(uid) || isAdmin();
-      allow create: if isOwner(uid)
+      allow create: if isOwner(uid) && notLocked()
         && request.resource.data.status == 'pending'
         && isValidBusiness(request.resource.data, uid);
       allow update: if isValidBusiness(request.resource.data, uid) && (
         isAdmin()
-        || (isOwner(uid)
+        || (isOwner(uid) && notLocked()
             && resource.data.status in ['pending', 'rejected']
             && request.resource.data.status == 'pending'
             && onlyChanges(['name', 'type', 'status', 'rejectReason', 'updatedAt'])));
@@ -283,8 +316,9 @@ service cloud.firestore {
     match /suggestions/{id} {
       allow read: if isAdmin() || (signedIn() && resource.data.userId == request.auth.uid);
       // UC-14: chỉ tài khoản doanh nghiệp đã được Admin duyệt mới tạo được đề xuất
-      allow create: if isApprovedBusiness()
+      allow create: if isApprovedBusiness() && notLocked()
         && request.resource.data.userId == request.auth.uid
+        && reqStr(request.resource.data, 'photoUrl')   // bắt buộc ít nhất 1 ảnh quán
         && request.resource.data.status == 'pending'
         && isValidSuggestion(request.resource.data)
         && regionExists(request.resource.data.regionId);
@@ -292,9 +326,25 @@ service cloud.firestore {
       allow delete: if isAdmin();
     }
 
+    // Kháng cáo: chủ quán (places.suggestedBy) gửi khi quán bị tạm ngưng / đóng cửa; Admin xử lý
+    match /appeals/{id} {
+      allow read: if isAdmin() || (signedIn() && resource.data.ownerId == request.auth.uid);
+      allow create: if signedIn()
+        && request.resource.data.ownerId == request.auth.uid
+        && request.resource.data.status == 'pending'
+        && reqStr(request.resource.data, 'placeId') && reqStr(request.resource.data, 'placeName')
+        && get(/databases/$(database)/documents/places/$(request.resource.data.placeId)).data.suggestedBy == request.auth.uid
+        && get(/databases/$(database)/documents/places/$(request.resource.data.placeId)).data.status in ['hidden', 'closed']
+        && request.resource.data.message is string
+        && request.resource.data.message.size() >= 10 && request.resource.data.message.size() <= 1000
+        && reqTime(request.resource.data, 'createdAt')
+        && optStr(request.resource.data, 'statusReason') && optStr(request.resource.data, 'ownerName');
+      allow update, delete: if isAdmin();
+    }
+
     // Báo cáo vi phạm: người dùng gửi, chỉ Admin xem và xử lý
     match /reports/{id} {
-      allow create: if signedIn()
+      allow create: if notLocked()
         && request.resource.data.reporterId == request.auth.uid
         && request.resource.data.status == 'pending'
         && isValidReport(request.resource.data);

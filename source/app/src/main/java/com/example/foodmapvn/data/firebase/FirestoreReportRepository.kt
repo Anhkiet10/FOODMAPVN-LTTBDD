@@ -27,7 +27,7 @@ class FirestoreReportRepository(
                 "reporterId" to uid,
                 "targetType" to targetType,          // "PLACE" | "REVIEW"
                 "targetId" to targetId,
-                "reason" to reason.name,             // WRONG_PRICE | BAD_CONTENT | NOT_EXIST | OTHER
+                "reason" to reason.code,             // WRONG_PRICE | BAD_CONTENT | NOT_EXIST | OTHER (khớp firestore.rules)
                 "status" to "pending",
                 "createdAt" to FieldValue.serverTimestamp(),
             )

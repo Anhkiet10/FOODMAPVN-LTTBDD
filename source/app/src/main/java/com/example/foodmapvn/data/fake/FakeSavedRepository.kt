@@ -17,7 +17,8 @@ class FakeSavedRepository : SavedRepository {
     private val dishes = MutableStateFlow(FakeData.savedDishes)
 
     override fun getSavedDishes(): Flow<List<SavedDish>> = dishes.asStateFlow()
-    override fun getSavedPlaces(): Flow<List<SavedPlace>> = flowOf(FakeData.savedPlaces)
+    private val places = MutableStateFlow(FakeData.savedPlaces)
+    override fun getSavedPlaces(): Flow<List<SavedPlace>> = places.asStateFlow()
     override fun getRouteSuggestion(): Flow<RouteSuggestion?> = flowOf(FakeData.routeSuggestion)
 
     override suspend fun toggleEaten(dishId: String) {
@@ -40,6 +41,11 @@ class FakeSavedRepository : SavedRepository {
 
     override suspend fun removeDish(dishId: String): Result<Unit> {
         dishes.update { list -> list.filterNot { it.id == dishId } }
+        return Result.success(Unit)
+    }
+
+    override suspend fun removePlace(placeId: String): Result<Unit> {
+        places.update { list -> list.filterNot { it.id == placeId } }
         return Result.success(Unit)
     }
 }

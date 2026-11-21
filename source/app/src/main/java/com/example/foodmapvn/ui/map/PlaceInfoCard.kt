@@ -113,6 +113,15 @@ fun PlaceInfoCard(
                     Icon(painterResource(R.drawable.ic_close), contentDescription = "Đóng", tint = InkSecondary, modifier = Modifier.size(18.dp))
                 }
             }
+            // Ảnh quán (nếu có) để người dùng nhận ra quán trước khi mở chi tiết
+            p.imageUrl?.let { url ->
+                Spacer(Modifier.size(8.dp))
+                coil3.compose.AsyncImage(
+                    model = url, contentDescription = p.name,
+                    contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                    modifier = Modifier.padding(end = 8.dp).fillMaxWidth().height(120.dp).clip(RoundedCornerShape(16.dp)),
+                )
+            }
             Spacer(Modifier.size(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
                 InfoTag(

@@ -22,7 +22,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 /** Một món đặc sản quán có bán, kèm giá thấp nhất trong menu quán (đồng; null = chưa có giá). */
-data class PlaceDish(val dish: Dish, val minPrice: Long?)
+data class PlaceDish(val dish: Dish, val minPrice: Long?, val photoUrl: String? = null)
 
 class PlaceDetailViewModel(
     private val placeId: String,
@@ -49,7 +49,13 @@ class PlaceDetailViewModel(
         val ids = place.dishIds.ifEmpty { place.dishes.map { it.id } }
         ids.distinct().mapNotNull { id ->
             val dish = regionDishes.firstOrNull { it.id == id } ?: place.dishes.firstOrNull { it.id == id }
-            dish?.let { PlaceDish(it, place.minPriceByDish[id]) }
+            dish?.let {
+                PlaceDish(
+                    // Tên món tại quán này (Admin / chủ quán đổi tên chỉ ở quán này)
+                    it.copy(name = place.menuByDish[id]?.name ?: it.name), place.minPriceByDish[id],
+                    com.example.foodmapvn.domain.DishPhotos.atPlace(place.dishPhotoByDish[id], it.imageUrl, it.createdBy, place.ownerId),
+                )
+            }
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 

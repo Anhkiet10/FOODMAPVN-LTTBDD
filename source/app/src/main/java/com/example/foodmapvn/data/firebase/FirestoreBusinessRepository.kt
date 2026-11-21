@@ -69,7 +69,7 @@ class FirestoreBusinessRepository(
     override fun getPendingBusinesses(): Flow<List<Business>> =
         db.collection(FirestorePaths.BUSINESSES)
             .whereEqualTo("status", BusinessStatus.PENDING.value)
-            .asFlow()
+            .asFlow("danh sách doanh nghiệp chờ duyệt")
             .map { snapshot ->
                 snapshot.documents
                     .sortedBy { (it.get("createdAt") as? Timestamp)?.seconds ?: Long.MAX_VALUE }
@@ -79,14 +79,38 @@ class FirestoreBusinessRepository(
     override suspend fun review(ownerId: String, approve: Boolean, rejectReason: String?): Result<Unit> = runCatching {
         val adminUid = auth.currentUser?.uid ?: error("Hãy đăng nhập")
         require(approve || !rejectReason.isNullOrBlank()) { "Cần nhập lý do từ chối" }
-        doc(ownerId).update(
-            mapOf(
-                "status" to (if (approve) BusinessStatus.APPROVED else BusinessStatus.REJECTED).value,
-                "rejectReason" to (if (approve) FieldValue.delete() else rejectReason!!.trim()),
-                "reviewedAt" to FieldValue.serverTimestamp(),
-                "reviewedBy" to adminUid,
+        val before = doc(ownerId).get().awaitTask()
+        val wasApproved = before.getString("status") == BusinessStatus.APPROVED.value
+        val name = before.getString("name")?.takeIf { it.isNotBlank() } ?: "Doanh nghiệp của bạn"
+        val reason = rejectReason?.trim()
+        // Thu hồi = đang "đã xác minh" mà bị chuyển sang từ chối
+        val (type, title, body) = when {
+            approve -> Triple(
+                "BUSINESS_APPROVED", "Doanh nghiệp đã được xác minh",
+                "\"$name\" đã được xác minh. Bạn có thể đề xuất quán và quản lý quán trong \"Quán của tôi\".",
             )
-        ).awaitTask()
+            wasApproved -> Triple(
+                "BUSINESS_REVOKED", "Doanh nghiệp bị thu hồi xác minh",
+                "\"$name\" không còn là doanh nghiệp đã xác minh – bạn tạm thời không sửa được quán và không đề xuất quán mới." +
+                    (reason?.removePrefix("Thu hồi xác minh:")?.trim()?.takeIf { it.isNotEmpty() }?.let { " Lý do: $it." } ?: ""),
+            )
+            else -> Triple("BUSINESS_REJECTED", "Đăng ký doanh nghiệp bị từ chối", "\"$name\": ${reason ?: "—"}")
+        }
+        db.batch().apply {
+            update(
+                doc(ownerId),
+                mapOf(
+                    "status" to (if (approve) BusinessStatus.APPROVED else BusinessStatus.REJECTED).value,
+                    "rejectReason" to (if (approve) FieldValue.delete() else reason!!),
+                    "reviewedAt" to FieldValue.serverTimestamp(),
+                    "reviewedBy" to adminUid,
+                ),
+            )
+            set(
+                db.collection(FirestorePaths.USERS).document(ownerId).collection(FirestorePaths.NOTIFICATIONS).document(),
+                mapOf("type" to type, "title" to title, "body" to body, "read" to false, "createdAt" to FieldValue.serverTimestamp()),
+            )
+        }.commit().awaitTask()
         Unit
     }
 

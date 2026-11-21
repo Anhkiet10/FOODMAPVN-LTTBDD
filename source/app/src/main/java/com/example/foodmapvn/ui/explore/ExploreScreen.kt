@@ -78,7 +78,8 @@ fun ExploreRoute(
         onSearchClick = onSearchClick,
         onDishClick = onDishClick,
         // Chưa có quán nào bán món -> mở Chi tiết đặc sản như cũ
-        onViewPlaces = { dish -> viewModel.topPlaceFor(dish.id)?.let(onPlaceClick) ?: onDishClick(dish) },
+        // Thẻ món của một quán -> mở đúng quán đó; đặc sản chưa có quán -> Chi tiết đặc sản
+        onViewPlaces = { dish -> (dish.placeId ?: viewModel.topPlaceFor(dish.id))?.let(onPlaceClick) ?: onDishClick(dish) },
         onOpenFilterSheet = { showFilterSheet = true },
         onFilterSelected = viewModel::onFilterSelected,
         onRegionClick = onRegionClick,
@@ -156,7 +157,7 @@ fun ExploreScreen(
                 )
             }
         }
-        items(state.dishes, key = { it.id }) { dish ->
+        items(state.dishes, key = { "${it.id}#${it.placeId.orEmpty()}" }) { dish ->
             DishCard(
                 dish = dish,
                 onClick = { onDishClick(dish) },
@@ -333,13 +334,20 @@ private fun DishCard(dish: Dish, onClick: () -> Unit, onViewPlaces: () -> Unit, 
         Spacer(Modifier.height(10.dp))
         Text(dish.name, style = MaterialTheme.typography.titleMedium)
         Spacer(Modifier.height(4.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            InfoTag(
-                icon = R.drawable.ic_verified,
-                text = "${dish.verifiedPlaceCount} quán đã xác thực",
-                iconTint = SuccessGreen,
-            )
-            InfoTag(icon = R.drawable.ic_place_outline, text = "Gần nhất ${dish.nearestDistance}")
+        if (dish.placeName != null) {
+            // Món của một quán cụ thể: tên quán + khoảng cách
+            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                InfoTag(
+                    icon = if (dish.verifiedPlaceCount > 0) R.drawable.ic_verified else R.drawable.ic_store,
+                    text = dish.placeName,
+                    iconTint = if (dish.verifiedPlaceCount > 0) SuccessGreen else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                if (dish.nearestDistance.isNotBlank()) InfoTag(icon = R.drawable.ic_place_outline, text = dish.nearestDistance)
+            }
+        } else {
+            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                InfoTag(icon = R.drawable.ic_place_outline, text = "Chưa có quán bán món này")
+            }
         }
         if (dish.marketPrice != null || dish.bestTime != null) {
             Spacer(Modifier.height(2.dp))
@@ -357,7 +365,8 @@ private fun DishCard(dish: Dish, onClick: () -> Unit, onViewPlaces: () -> Unit, 
             Text(
                 text = buildAnnotatedString {
                     withStyle(SpanStyle(fontWeight = FontWeight.Bold, fontSize = 22.sp)) {
-                        append(dish.priceRange)
+                        // Giá tại quán nếu chủ quán đã nhập, không thì mặt bằng giá của món
+                        append(dish.placePrice?.let { java.text.NumberFormat.getInstance(java.util.Locale("vi", "VN")).format(it) + "đ" } ?: dish.priceRange)
                     }
                     withStyle(
                         SpanStyle(fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)

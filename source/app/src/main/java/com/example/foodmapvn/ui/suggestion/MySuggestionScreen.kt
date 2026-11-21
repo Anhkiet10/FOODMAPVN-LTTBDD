@@ -1,6 +1,7 @@
 package com.example.foodmapvn.ui.suggestion
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -40,14 +41,16 @@ import androidx.compose.ui.unit.sp
 import com.example.foodmapvn.data.model.PlaceSuggestion
 import com.example.foodmapvn.data.model.SuggestionStatus
 import com.example.foodmapvn.data.repository.SuggestionRepository
+import com.example.foodmapvn.ui.components.ScreenHeader
 import com.example.foodmapvn.ui.theme.Amber
+import com.example.foodmapvn.ui.theme.AmberSoft
 import com.example.foodmapvn.ui.theme.BrickRed
 import com.example.foodmapvn.ui.theme.BrickRedSoft
 import com.example.foodmapvn.ui.theme.DividerColor
 import com.example.foodmapvn.ui.theme.Ink
 import com.example.foodmapvn.ui.theme.InkSecondary
 import com.example.foodmapvn.ui.theme.InkTertiary
-import com.example.foodmapvn.ui.theme.SandDark
+import com.example.foodmapvn.ui.theme.Sand
 import com.example.foodmapvn.ui.theme.SuccessGreen
 import com.example.foodmapvn.ui.theme.SuccessGreenSoft
 import java.text.NumberFormat
@@ -69,14 +72,7 @@ fun MySuggestionsRoute(
 
     Scaffold(containerColor = Color.White) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    Modifier.size(36.dp).clip(CircleShape).background(SandDark).clickable(onClick = onBack),
-                    contentAlignment = Alignment.Center,
-                ) { Text("←", fontSize = 18.sp, color = Ink) }
-                Spacer(Modifier.width(10.dp))
-                Text("Đề xuất của tôi", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Ink)
-            }
+            ScreenHeader("Đề xuất của tôi", onBack)
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
                 labels.forEachIndexed { i, label ->
                     val count = all.count { it.status == tabs[i] }
@@ -109,11 +105,11 @@ fun MySuggestionsRoute(
 
 @Composable
 private fun SuggestionCard(s: PlaceSuggestion) {
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(SandDark).padding(14.dp)) {
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Sand).border(1.dp, DividerColor, RoundedCornerShape(14.dp)).padding(14.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(s.name, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Ink, modifier = Modifier.weight(1f))
             val (label, bg, fg) = when (s.status) {
-                SuggestionStatus.PENDING -> Triple("Chờ duyệt", Color(0xFFFBEFD9), Amber)
+                SuggestionStatus.PENDING -> Triple("Chờ duyệt", AmberSoft, Amber)
                 SuggestionStatus.APPROVED -> Triple("Đã duyệt", SuccessGreenSoft, SuccessGreen)
                 SuggestionStatus.REJECTED -> Triple("Từ chối", BrickRedSoft, BrickRed)
             }

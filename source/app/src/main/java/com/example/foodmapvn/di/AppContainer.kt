@@ -95,6 +95,8 @@ class AppContainer(context: Context) {
     // ===== Người 3: đề xuất, báo cáo, thông báo, admin =====
     // Nhật - Tuần 1: Đề xuất quán (UC-14)
     val suggestionRepository: SuggestionRepository
+    /** "Quán của tôi" của chủ quán đã xác minh. */
+    val myPlaceRepository: com.example.foodmapvn.data.repository.MyPlaceRepository
     /** Báo cáo vi phạm (đánh giá / quán) - UC-15. */
     val reportRepository: ReportRepository
     /** Thông báo người dùng - UC-16. */
@@ -130,9 +132,13 @@ class AppContainer(context: Context) {
             placeRepository = FirestorePlaceRepository(db, auth, checkInValidator, trustScoreCalculator)
             // Người 3 – Nhật (khi đã có google-services.json)
             suggestionRepository = FirestoreSuggestionRepository(db, auth)
+            myPlaceRepository = com.example.foodmapvn.data.firebase.FirestoreMyPlaceRepository(db, auth)
             reportRepository = FirestoreReportRepository(db, auth)
             notificationRepository = FirestoreNotificationRepository(db, auth)
-            adminRepository = FirestoreAdminRepository(db, auth)
+            adminRepository = FirestoreAdminRepository(
+                db, auth,
+                recalculatePlace = { id -> (placeRepository as? FirestorePlaceRepository)?.recalculateTrust(id) },
+            )
         } else {
             Log.i("FoodMap", "Chưa có google-services.json: đang dùng dữ liệu giả")
             val fake = FakeRepositories(areaRepository)
@@ -148,6 +154,7 @@ class AppContainer(context: Context) {
             placeRepository = FakePlaceRepository(checkInValidator, trustScoreCalculator)
             // Người 3 – Nhật (khi chạy bằng dữ liệu giả không cần mạng/Firebase)
             suggestionRepository = FakeSuggestionRepository()
+            myPlaceRepository = com.example.foodmapvn.data.fake.FakeMyPlaceRepository()
             reportRepository = FakeReportRepository()
             notificationRepository = FakeNotificationRepository()
             adminRepository = FakeAdminRepository()

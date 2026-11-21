@@ -32,6 +32,7 @@ fun DocumentSnapshot.toRegionSummary() = RegionSummary(
     placeCount = int("placeCount"),
     isOpenNow = bool("isOpenNow") ?: true,
     quickFilters = strings("quickFilters"),
+    hidden = str("status") == "hidden",
 )
 
 fun DocumentSnapshot.toDish(): Dish {
@@ -49,9 +50,10 @@ fun DocumentSnapshot.toDish(): Dish {
         priceUnit = str("unit") ?: "phần",
         art = art(),
         photoCount = strings("photos").size.coerceAtLeast(1),
-        imageUrl = str("imageUrl"),
+        imageUrl = str("imageUrl") ?: strings("photos").firstOrNull(),
         priceLow = low,
         category = FoodCategory.from(str("category")),
+        createdBy = str("createdBy"),
     )
 }
 

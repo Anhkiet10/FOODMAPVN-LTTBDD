@@ -44,6 +44,8 @@ class FirestoreSuggestionRepository(
 
     override suspend fun submit(input: NewSuggestion): Result<Unit> = try {
         val uid = auth.currentUser?.uid ?: error("Bạn cần đăng nhập để đề xuất quán")
+        // Quán không được trùng vị trí quán đã có (cách nhau ít nhất 2 m)
+        placeTooClose(db, input.regionId, input.location)?.let { error(it) }
         // Đủ trường bắt buộc của isValidSuggestion (firestore.rules)
         val data = hashMapOf<String, Any>(
             "userId" to uid,
@@ -55,9 +57,14 @@ class FirestoreSuggestionRepository(
             "status" to "pending",
             "createdAt" to FieldValue.serverTimestamp(),
         )
+        input.dishName?.trim()?.takeIf { it.isNotEmpty() }?.let { data["dishName"] = it }
         input.price?.let { data["price"] = it }
         input.openHours?.takeIf { it.isNotBlank() }?.let { data["openHours"] = it.trim() }
-        input.photoUrl?.takeIf { it.isNotBlank() }?.let { data["photoUrl"] = it }
+        val photos = input.photos.ifEmpty { listOfNotNull(input.photoUrl) }.filter { it.isNotBlank() }.take(5)
+        photos.firstOrNull()?.let { data["photoUrl"] = it }
+        if (photos.isNotEmpty()) data["photos"] = photos
+        input.category?.let { data["category"] = it }
+        input.description?.trim()?.takeIf { it.isNotEmpty() }?.let { data["description"] = it.take(1000) }
         col.document().set(data).awaitTask()
         Result.success(Unit)
     } catch (e: CancellationException) {

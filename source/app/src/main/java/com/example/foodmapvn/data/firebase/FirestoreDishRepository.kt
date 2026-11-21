@@ -42,6 +42,7 @@ class FirestoreDishRepository(
     }
 
     override fun getDishes(): Flow<List<Dish>> = area.flatMapLatest { province ->
+        // Ảnh món chỉ là ảnh cài cho chính món đó (dishes.photos), không mượn ảnh quán / món khác
         db.collection(FirestorePaths.DISHES)
             .whereEqualTo("regionId", province.id)
             .whereEqualTo("status", "active")

@@ -47,6 +47,28 @@ class SavedViewModel(
         selectedTab.value = tab
     }
 
+    /** Thông báo ngắn sau khi xoá (Snackbar). */
+    val message = MutableStateFlow<String?>(null)
+    fun onMessageShown() { message.value = null }
+
+    fun onRemoveDish(dish: SavedDish) {
+        viewModelScope.launch {
+            message.value = savedRepository.removeDish(dish.id).fold(
+                onSuccess = { "Đã xoá \"${dish.name}\" khỏi Món muốn ăn" },
+                onFailure = { "Không xoá được: ${it.message}" },
+            )
+        }
+    }
+
+    fun onRemovePlace(place: com.example.foodmapvn.data.model.SavedPlace) {
+        viewModelScope.launch {
+            message.value = savedRepository.removePlace(place.id).fold(
+                onSuccess = { "Đã bỏ lưu \"${place.name}\"" },
+                onFailure = { "Không xoá được: ${it.message}" },
+            )
+        }
+    }
+
     fun onToggleEaten(dish: SavedDish) {
         viewModelScope.launch { savedRepository.toggleEaten(dish.id) }
     }

@@ -24,4 +24,7 @@ interface SavedRepository {
     suspend fun saveDish(dish: DishDetail, placeId: String?, placeName: String?, distanceHint: String?): Result<Unit>
 
     suspend fun removeDish(dishId: String): Result<Unit>
+
+    /** Bỏ quán khỏi "Quán đã lưu" (users/{uid}/savedPlaces/{placeId}). */
+    suspend fun removePlace(placeId: String): Result<Unit>
 }

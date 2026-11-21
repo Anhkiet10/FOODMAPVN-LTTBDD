@@ -26,7 +26,7 @@ class FakePlaceRepository(
         mapOf(
             "p1" to PlaceDetail(
                 id = "p1",
-                name = "Bún bò Mẫu A (Mẫu)",
+                name = "Bún bò Huế Dì Hai",
                 address = "Quán tưởng tượng để demo – TP. Huế",
                 location = LatLng(16.4608, 107.5925),
                 openTime = "06:00",
@@ -44,7 +44,7 @@ class FakePlaceRepository(
             ),
             "p2" to PlaceDetail(
                 id = "p2",
-                name = "Chè Mẫu D (Mẫu)",
+                name = "Chè Huế Cô Ba",
                 address = "Quán tưởng tượng để demo – TP. Huế",
                 location = LatLng(16.4658, 107.5948),
                 openTime = "09:00",
@@ -62,7 +62,7 @@ class FakePlaceRepository(
             ),
             "p3" to PlaceDetail(
                 id = "p3",
-                name = "Cơm hến Mẫu E (Mẫu)",
+                name = "Cơm hến Bà Sáu",
                 address = "Quán tưởng tượng để demo – TP. Huế",
                 location = LatLng(16.4785, 107.5990),
                 openTime = "06:30",
@@ -80,7 +80,7 @@ class FakePlaceRepository(
             ),
             "p4" to PlaceDetail(
                 id = "p4",
-                name = "Bánh canh Mẫu F (Mẫu)",
+                name = "Bánh canh Nam Phổ Dì Mười",
                 address = "Quán tưởng tượng để demo – TP. Huế",
                 location = LatLng(16.4612, 107.5941),
                 openTime = "15:00",
@@ -98,7 +98,7 @@ class FakePlaceRepository(
             ),
             "p5" to PlaceDetail(
                 id = "p5",
-                name = "Nhà hàng Mẫu C (Mẫu)",
+                name = "Nhà hàng Cố Đô Xưa",
                 address = "Quán tưởng tượng để demo – TP. Huế",
                 location = LatLng(16.4678, 107.5882),
                 openTime = "10:00",
@@ -116,7 +116,7 @@ class FakePlaceRepository(
             ),
             "mau-bun-bo-o-hanh" to PlaceDetail(
                 id = "mau-bun-bo-o-hanh",
-                name = "Bún bò Mẫu A (Mẫu)",
+                name = "Bún bò Huế Dì Hai",
                 address = "Quán tưởng tượng để demo – TP. Huế",
                 location = LatLng(16.4608, 107.5925),
                 openTime = "06:00",
@@ -134,7 +134,7 @@ class FakePlaceRepository(
             ),
             "mau-bun-bo-me-keo" to PlaceDetail(
                 id = "mau-bun-bo-me-keo",
-                name = "Bún bò Mẫu B (Mẫu)",
+                name = "Bún bò Huế Cô Tư",
                 address = "Quán tưởng tượng để demo – TP. Huế",
                 location = LatLng(16.4741, 107.5921),
                 openTime = "06:00",
@@ -152,7 +152,7 @@ class FakePlaceRepository(
             ),
             "mau-hoang-cung" to PlaceDetail(
                 id = "mau-hoang-cung",
-                name = "Nhà hàng Mẫu C (Mẫu)",
+                name = "Nhà hàng Cố Đô Xưa",
                 address = "Quán tưởng tượng để demo – TP. Huế",
                 location = LatLng(16.4678, 107.5882),
                 openTime = "07:00",
@@ -170,7 +170,7 @@ class FakePlaceRepository(
             ),
             "mau-che-hem" to PlaceDetail(
                 id = "mau-che-hem",
-                name = "Chè Mẫu D (Mẫu)",
+                name = "Chè Huế Cô Ba",
                 address = "Quán tưởng tượng để demo – TP. Huế",
                 location = LatLng(16.4658, 107.5948),
                 openTime = "10:00",
@@ -188,7 +188,7 @@ class FakePlaceRepository(
             ),
             "mau-com-hen-ba-no" to PlaceDetail(
                 id = "mau-com-hen-ba-no",
-                name = "Cơm hến Mẫu E (Mẫu)",
+                name = "Cơm hến Bà Sáu",
                 address = "Quán tưởng tượng để demo – TP. Huế",
                 location = LatLng(16.4785, 107.5990),
                 openTime = "06:30",
@@ -206,7 +206,7 @@ class FakePlaceRepository(
             ),
             "com-tam-ba-cuong" to PlaceDetail(
                 id = "com-tam-ba-cuong",
-                name = "Cơm tấm Mẫu G (Mẫu)",
+                name = "Cơm tấm Chú Hai",
                 address = "Quán tưởng tượng để demo – TP Hồ Chí Minh",
                 location = LatLng(10.7645, 106.6880),
                 openTime = "07:00",
@@ -224,7 +224,7 @@ class FakePlaceRepository(
             ),
             "banh-mi-huynh-hoa" to PlaceDetail(
                 id = "banh-mi-huynh-hoa",
-                name = "Bánh mì Mẫu H (Mẫu)",
+                name = "Bánh mì Bà Tư",
                 address = "Quán tưởng tượng để demo – TP Hồ Chí Minh",
                 location = LatLng(10.7712, 106.6918),
                 openTime = "11:00",
@@ -242,7 +242,7 @@ class FakePlaceRepository(
             ),
             "pho-thin-lo-duc" to PlaceDetail(
                 id = "pho-thin-lo-duc",
-                name = "Phở Mẫu I (Mẫu)",
+                name = "Phở Anh Tuấn",
                 address = "Quán tưởng tượng để demo – Hà Nội",
                 location = LatLng(21.0180, 105.8560),
                 openTime = "06:00",
@@ -260,7 +260,7 @@ class FakePlaceRepository(
             ),
             "bun-cha-dac-kim" to PlaceDetail(
                 id = "bun-cha-dac-kim",
-                name = "Bún chả Mẫu K (Mẫu)",
+                name = "Bún chả Chị Mai",
                 address = "Quán tưởng tượng để demo – Hà Nội",
                 location = LatLng(21.0315, 105.8485),
                 openTime = "08:30",
@@ -278,7 +278,7 @@ class FakePlaceRepository(
             ),
             "banh-da-cua-co-yen" to PlaceDetail(
                 id = "banh-da-cua-co-yen",
-                name = "Bánh đa cua Mẫu L (Mẫu)",
+                name = "Bánh đa cua Út Hiền",
                 address = "Quán tưởng tượng để demo – TP Hải Phòng",
                 location = LatLng(20.8580, 106.6850),
                 openTime = "06:00",
@@ -296,7 +296,7 @@ class FakePlaceRepository(
             ),
             "bun-ca-cay-le-loi" to PlaceDetail(
                 id = "bun-ca-cay-le-loi",
-                name = "Bún cá cay Mẫu M (Mẫu)",
+                name = "Bún cá cay Cô Ba",
                 address = "Quán tưởng tượng để demo – TP Hải Phòng",
                 location = LatLng(20.8640, 106.6890),
                 openTime = "06:30",
@@ -314,7 +314,7 @@ class FakePlaceRepository(
             ),
             "bun-ca-long-xuyen-be-hai" to PlaceDetail(
                 id = "bun-ca-long-xuyen-be-hai",
-                name = "Bún cá Mẫu N (Mẫu)",
+                name = "Bún cá Chú Sáu",
                 address = "Quán tưởng tượng để demo – An Giang",
                 location = LatLng(10.3840, 105.4350),
                 openTime = "06:00",
@@ -332,7 +332,7 @@ class FakePlaceRepository(
             ),
             "bun-ken-chau-doc-co-mai" to PlaceDetail(
                 id = "bun-ken-chau-doc-co-mai",
-                name = "Bún kèn Mẫu O (Mẫu)",
+                name = "Bún kèn Dì Năm",
                 address = "Quán tưởng tượng để demo – An Giang",
                 location = LatLng(10.7080, 105.1180),
                 openTime = "06:30",
@@ -357,7 +357,7 @@ class FakePlaceRepository(
                 ReviewItem(
                     id = "r1",
                     placeId = "p1",
-                    placeName = "Bún bò Mẫu A (Mẫu)",
+                    placeName = "Bún bò Huế Dì Hai",
                     userId = "u1",
                     userName = "Lê Hoàng Nam",
                     rating = 5,
@@ -372,7 +372,7 @@ class FakePlaceRepository(
                 ReviewItem(
                     id = "r2",
                     placeId = "p1",
-                    placeName = "Bún bò Mẫu A (Mẫu)",
+                    placeName = "Bún bò Huế Dì Hai",
                     userId = "u2",
                     userName = "Trần Thị Mai",
                     rating = 4,
@@ -389,7 +389,7 @@ class FakePlaceRepository(
                 ReviewItem(
                     id = "r3",
                     placeId = "p2",
-                    placeName = "Chè Mẫu D (Mẫu)",
+                    placeName = "Chè Huế Cô Ba",
                     userId = "u3",
                     userName = "Nguyễn Thu Hà",
                     rating = 5,

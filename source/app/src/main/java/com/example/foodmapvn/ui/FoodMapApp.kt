@@ -28,6 +28,9 @@ import com.example.foodmapvn.ui.auth.PhoneLoginRoute
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import com.example.foodmapvn.ui.auth.RegisterRoute
 import com.example.foodmapvn.ui.business.BusinessRegisterRoute
 import com.example.foodmapvn.ui.dish.DishDetailRoute
@@ -77,6 +80,15 @@ fun FoodMapApp() {
             LaunchedEffect(currentUser?.uid) {
                 if (currentUser != null) container.authRepository.ensureProfile()
             }
+            // Admin khoá tài khoản khi người đó đang dùng app -> đăng xuất ngay
+            LaunchedEffect(Unit) {
+                container.authRepository.isLocked.collect { locked ->
+                    if (locked) {
+                        container.authRepository.signOut()
+                        android.widget.Toast.makeText(context, "Tài khoản của bạn đã bị quản trị viên khoá", android.widget.Toast.LENGTH_LONG).show()
+                    }
+                }
+            }
             val loginGate = remember(navController) {
                 LoginGate(isLoggedIn = { currentUser != null }, openLogin = { navController.navigate(Routes.LOGIN) })
             }
@@ -106,13 +118,27 @@ fun FoodMapApp() {
             }
             // Xong màn Đăng nhập/Đăng ký (hoặc bấm "Dùng thử không cần tài khoản"):
             // đang trong luồng mở app -> sang bước tiếp; mở từ trong app -> quay về màn trước
+            // Tài khoản role = admin: vào thẳng khu Quản trị (đọc users/{uid}.role từ Firestore)
+            val scope = rememberCoroutineScope()
+            val isAdminNow: suspend () -> Boolean = {
+                container.authRepository.currentUser.first() != null &&
+                    runCatching { container.authRepository.isAdmin.first() }.getOrDefault(false)
+            }
+            val openAdminAsHome: () -> Unit = {
+                startupAsk = null
+                navController.navigate(Routes.ADMIN) { popUpTo(navController.graph.id) { inclusive = true } }
+            }
             val finishAuth: () -> Unit = {
-                if (startupAsk != null) {
-                    val next = startupNext()
-                    startupAsk = null
-                    navController.navigate(next) { popUpTo(navController.graph.id) { inclusive = true } }
-                } else {
-                    navController.popBackStack(Routes.LOGIN, inclusive = true)
+                scope.launch {
+                    if (isAdminNow()) {
+                        openAdminAsHome()
+                    } else if (startupAsk != null) {
+                        val next = startupNext()
+                        startupAsk = null
+                        navController.navigate(next) { popUpTo(navController.graph.id) { inclusive = true } }
+                    } else {
+                        navController.popBackStack(Routes.LOGIN, inclusive = true)
+                    }
                 }
             }
             CompositionLocalProvider(LocalLoginGate provides loginGate) {
@@ -120,18 +146,30 @@ fun FoodMapApp() {
                     // ===== Người 1: khung chung, Khám phá, Bản đồ, Hồ sơ =====
                     composable(Routes.SPLASH) {
                         SplashRoute(onFinished = { next ->
-                            // Chưa xem Giới thiệu (kể cả máy đã chọn khu vực từ bản cũ) -> hiện các bước như Figma
-                            val target = if (!onboardingPrefs.getBoolean("done", false)) Routes.ONBOARDING else next
-                            navController.navigate(target) { popUpTo(Routes.SPLASH) { inclusive = true } }
+                            scope.launch {
+                                // Chưa xem Giới thiệu (kể cả máy đã chọn khu vực từ bản cũ) -> hiện các bước như Figma
+                                val target = when {
+                                    !onboardingPrefs.getBoolean("done", false) -> Routes.ONBOARDING
+                                    isAdminNow() -> Routes.ADMIN   // Admin đã đăng nhập -> mở thẳng khu Quản trị
+                                    else -> next
+                                }
+                                navController.navigate(target) { popUpTo(Routes.SPLASH) { inclusive = true } }
+                            }
                         })
                     }
                     composable(Routes.ONBOARDING) {
                         OnboardingScreen(onFinished = { ask ->
                             onboardingPrefs.edit().putBoolean("done", true).apply()
                             startupAsk = ask
-                            val next = if (currentUser == null) Routes.LOGIN else startupNext()
-                            if (next != Routes.LOGIN) startupAsk = null
-                            navController.navigate(next) { popUpTo(Routes.ONBOARDING) { inclusive = true } }
+                            scope.launch {
+                                val next = when {
+                                    currentUser == null -> Routes.LOGIN
+                                    isAdminNow() -> Routes.ADMIN
+                                    else -> startupNext()
+                                }
+                                if (next != Routes.LOGIN) startupAsk = null
+                                navController.navigate(next) { popUpTo(Routes.ONBOARDING) { inclusive = true } }
+                            }
                         })
                     }
                     composable(
@@ -165,29 +203,30 @@ fun FoodMapApp() {
                             onSettingsClick = { navController.navigate(Routes.SETTINGS) },
                             onMyReviewsClick = { navController.navigate(Routes.MY_REVIEWS) },
                             onBadgesClick = { navController.navigate(Routes.BADGES) },
-                            onNotificationsClick = { /* TODO: Routes.NOTIFICATIONS khi Người 3 làm xong */ },
-                            onMySuggestionsClick = { /* TODO: Routes.SUGGESTION_MINE khi Người 3 làm xong */ },
-                            onAdminClick = { navController.navigate(Routes.ADMIN) },
+                            onNotificationsClick = { navController.navigate(Routes.NOTIFICATIONS) },
+                            onMySuggestionsClick = { navController.navigate(Routes.SUGGESTION_MINE) },
+                            onMyPlacesClick = { navController.navigate(Routes.MY_PLACES) },
+                            // Admin đang xem app người dùng -> quay lại khu Quản trị
+                            onAdminClick = {
+                                if (!navController.popBackStack(Routes.ADMIN, inclusive = false)) navController.navigate(Routes.ADMIN)
+                            },
                             onBusinessClick = { navController.navigate(Routes.BUSINESS_REGISTER) },
                             onNewSuggestionClick = openNewSuggestion,
                             onPlaceClick = { navController.navigate(Routes.place(it)) },
-                            onDishClick = { navController.navigate(Routes.dish(it.id)) },
+                            onDishClick = { navController.navigate(Routes.dish(it.id, it.placeId)) },
                             onDishIdClick = { navController.navigate(Routes.dish(it)) },
                         )
                     }
                     // ===== Người 3 =====
                     composable(Routes.ADMIN) {
-                        val adminVm = remember(container) {
-                            com.example.foodmapvn.ui.admin.AdminViewModel(
-                                adminRepository = container.adminRepository,
-                                suggestionRepository = container.suggestionRepository,
-                                reportRepository = container.reportRepository,
-                                businessRepository = container.businessRepository
-                            )
-                        }
-                        com.example.foodmapvn.ui.admin.AdminScreen(
-                            onBack = { navController.popBackStack() },
-                            adminViewModel = adminVm
+                        com.example.foodmapvn.ui.admin.AdminRoute(
+                            // "Xem ứng dụng người dùng": mở 4 tab chính, Back / dòng "Về trang Quản trị" để quay lại
+                            onOpenUserApp = { navController.navigate(Routes.MAIN) },
+                            onSignedOut = {
+                                startupAsk = true
+                                navController.navigate(Routes.LOGIN) { popUpTo(navController.graph.id) { inclusive = true } }
+                            },
+                            onPlaceClick = { navController.navigate(Routes.place(it)) },
                         )
                     }
                     // Đăng nhập xong (mọi cách) -> đóng các màn đăng nhập, quay về màn trước khi mở Đăng nhập
@@ -217,7 +256,8 @@ fun FoodMapApp() {
                     composable(Routes.SEARCH) {
                         SearchRoute(
                             onBack = { navController.popBackStack() },
-                            onDishClick = { navController.navigate(Routes.dish(it.id)) },
+                            // Món ở một quán -> chi tiết món của quán đó
+                            onDishClick = { navController.navigate(Routes.dish(it.id, it.placeId)) },
                             onPlaceClick = { navController.navigate(Routes.place(it.id)) },
                         )
                     }
@@ -265,10 +305,18 @@ fun FoodMapApp() {
                             },
                         ),
                     ) { entry ->
+                        val fromPlace = entry.arguments?.getString(Routes.ARG_FROM_PLACE_ID)
+                        // Màn ngay trước có phải Chi tiết của chính quán đó không (mở từ "Món của quán")?
+                        // Mở từ Khám phá (thẻ món của một quán) thì không -> "Xem quán" phải mở trang quán, không quay lại.
+                        val prev = navController.previousBackStackEntry
+                        val backIsThatPlace = fromPlace != null &&
+                            prev?.destination?.route == Routes.PLACE &&
+                            prev?.arguments?.getString(Routes.ARG_PLACE_ID) == fromPlace
                         DishDetailRoute(
                             onBack = { navController.popBackStack() },
                             onPlaceClick = { navController.navigate(Routes.place(it)) },
-                            fromPlaceId = entry.arguments?.getString(Routes.ARG_FROM_PLACE_ID),
+                            fromPlaceId = fromPlace,
+                            backIsFromPlace = backIsThatPlace,
                             // "Xem quán trên bản đồ": sang tab Bản đồ và mở sẵn thẻ của quán đó
                             onShowOnMap = { placeId ->
                                 if (placeId != null) container.navigationRouteManager.showPlaceOnMap(placeId)
@@ -287,6 +335,8 @@ fun FoodMapApp() {
                             onCheckInClick = { placeId -> navController.navigate(Routes.checkin(placeId)) },
                             onWriteReviewClick = { placeId -> navController.navigate(Routes.review(placeId)) },
                             onAllReviewsClick = { placeId -> navController.navigate(Routes.placeReviews(placeId)) },
+                            // Cờ trên thanh tiêu đề -> Báo cáo quán (UC-15)
+                            onReportClick = { placeId -> navController.navigate(Routes.report("PLACE", placeId)) },
                             onDirectionsClick = { place ->
                                 container.navigationRouteManager.startNavigation(
                                     placeId = place.id,
@@ -325,7 +375,13 @@ fun FoodMapApp() {
                         )
                     }
                     // Nhật - Tuần 2: Báo cáo vi phạm (UC-15)
-                    composable(Routes.REPORT) { entry ->
+                    composable(
+                        Routes.REPORT,
+                        arguments = listOf(
+                            navArgument(Routes.ARG_TARGET_TYPE) { type = NavType.StringType },
+                            navArgument(Routes.ARG_TARGET_ID) { type = NavType.StringType },
+                        ),
+                    ) { entry ->
                         com.example.foodmapvn.ui.report.ReportRoute(
                             reportRepository = container.reportRepository,
                             targetType = entry.arguments?.getString(Routes.ARG_TARGET_TYPE) ?: "PLACE",
@@ -339,6 +395,16 @@ fun FoodMapApp() {
                             repository = container.notificationRepository,
                             onBack = { navController.popBackStack() },
                             onPlaceClick = { navController.navigate(Routes.place(it)) },
+                            onSuggestionClick = { navController.navigate(Routes.SUGGESTION_MINE) },
+                            onMyPlacesClick = { navController.navigate(Routes.MY_PLACES) },
+                        )
+                    }
+                    // Quán của tôi: chủ quán sửa ảnh (1–5), giờ mở cửa, thêm / bỏ món
+                    composable(Routes.MY_PLACES) {
+                        com.example.foodmapvn.ui.myplace.MyPlacesRoute(
+                            onBack = { navController.popBackStack() },
+                            onViewAsCustomer = { navController.navigate(Routes.place(it)) },
+                            onNewSuggestion = openNewSuggestion,
                         )
                     }
                     composable(Routes.SUGGESTION_MINE) {
@@ -348,7 +414,6 @@ fun FoodMapApp() {
                             onNewSuggestionClick = openNewSuggestion,
                         )
                     }
-                    // thêm ( Routes.SUGGESTION_MINE, Routes.REPORT, Routes.NOTIFICATIONS)
 
                 }
             }
@@ -367,6 +432,7 @@ private fun MainTabs(
     onBadgesClick: () -> Unit,
     onNotificationsClick: () -> Unit,
     onMySuggestionsClick: () -> Unit,
+    onMyPlacesClick: () -> Unit = {},
     onAdminClick: () -> Unit,
     onBusinessClick: () -> Unit,
     onNewSuggestionClick: () -> Unit,
@@ -420,6 +486,7 @@ private fun MainTabs(
                     // "Món muốn ăn" = danh sách món đã lưu -> chuyển sang tab Đã lưu
                     onWishlistClick = { currentTab = MainTab.SAVED },
                     onMySuggestionsClick = onMySuggestionsClick,
+                    onMyPlacesClick = onMyPlacesClick,
                     onAdminClick = onAdminClick,
                     onBusinessClick = onBusinessClick,
                     onNewSuggestionClick = onNewSuggestionClick,

@@ -133,7 +133,8 @@ fun RegionSelectScreen(
         StatusBox(state.status)
 
         ProvinceList(
-            provinces = state.provinces,
+            // Vùng Admin đã ẩn không hiện cho người dùng chọn
+            provinces = state.provinces.filter { state.regionSummaries?.get(it.id)?.hidden != true },
             selectedId = state.selectedId,
             onSelect = onSelect,
             myLocationSubtitle = "Tự nhận vùng bạn đang đứng",

@@ -4,11 +4,11 @@ Chạy (tại thư mục source):  python tools/build_seed.py
 Đầu vào:
   - tools/dishes_vn.py            món đặc sản từng tỉnh
   - tools/osm/<mã-tỉnh>.json      quán ăn thật tải từ OpenStreetMap (tools/fetch-osm-places.ps1)
-  - seed-data.json hiện có        giữ config, món Huế, quán demo "(Mẫu)" và dữ liệu currentUser
+  - seed-data.json hiện có        giữ config, món Huế và quán demo ở Huế (không còn dữ liệu currentUser giả)
 
 Quán thật (OpenStreetMap, ODbL) được để TRUNG TÍNH: chưa có đánh giá, uy tín 0 (app hiện "Chưa có
-đánh giá"), không cảnh báo giá, không menu/giá bịa. Vài quán demo ở Huế có tên "(Mẫu)" là quán
-tưởng tượng, giữ số liệu giả để demo màu viền uy tín và cảnh báo giá.
+đánh giá"), không cảnh báo giá, không menu/giá bịa. Vài quán demo ở Huế là quán tưởng tượng
+(tên đặt theo kiểu quán phổ biến, không trùng quán có thật).
 """
 import json
 import math
@@ -22,7 +22,7 @@ TOOLS = ROOT / "tools"
 SEED = ROOT / "app/src/debug/assets/seed-data.json"
 PROVINCES_KT = ROOT / "app/src/main/java/com/example/foodmapvn/data/local/VietnamProvinces.kt"
 MAX_REAL_PLACES = 30      # quán thật (khớp món đặc sản) tối đa mỗi tỉnh
-PLACES_PER_DISH = 3       # mỗi món đặc sản có ít nhất 3 quán (thật + "(Mẫu)")
+PLACES_PER_DISH = 3       # mỗi món đặc sản có ít nhất 3 quán (thật + tưởng tượng)
 QUICK_WORDS = ["Bánh", "Bún", "Phở", "Cơm", "Chè", "Lẩu", "Cá", "Gà", "Hủ tiếu", "Mì", "Cháo", "Xôi", "Nem",
                "Gỏi", "Thịt", "Kẹo", "Cà phê", "Chả", "Lợn", "Vịt", "Dê", "Bò", "Mực"]
 
@@ -31,19 +31,17 @@ from dishes_vn import DISHES, EXTRA, KEYWORDS  # noqa: E402
 
 # Quán demo ở Huế: đổi sang tên tưởng tượng để không gắn số liệu giả cho quán có thật
 DEMO_RENAMES = [
-    ("Bánh canh Nam Phổ Mụ Đợi", "Bánh canh Mẫu F (Mẫu)"),
-    ("Bánh khoái Lạc Thiện", "Bánh khoái Mẫu G (Mẫu)"),
-    ("Bánh bèo Bà Cụ", "Bánh bèo Mẫu H (Mẫu)"),
-    ("Bún bò O Hạnh", "Bún bò Mẫu A (Mẫu)"),
-    ("Bún bò Mệ Kéo", "Bún bò Mẫu B (Mẫu)"),
-    ("Cơm hến Bà Nở", "Cơm hến Mẫu E (Mẫu)"),
-    ("Chè Hẻm Huế", "Chè Mẫu D (Mẫu)"),
-    ("Chè Hẻm", "Chè Mẫu D (Mẫu)"),
-    ("Hoàng Cung", "Nhà hàng Mẫu C (Mẫu)"),
-    ("Lạc Thiện", "Bánh khoái Mẫu G"),
-    ("O Hạnh", "Bún bò Mẫu A"),
-    ("Bà Nở", "Cơm hến Mẫu E"),
+    ("Bánh canh Nam Phổ Mụ Đợi", "Bánh canh Nam Phổ Dì Mười"),
+    ("Bánh khoái Lạc Thiện", "Bánh khoái Chú Lộc"),
+    ("Bánh bèo Bà Cụ", "Bánh bèo Cô Hạnh"),
+    ("Bún bò O Hạnh", "Bún bò Huế Dì Hai"),
+    ("Bún bò Mệ Kéo", "Bún bò Huế Cô Tư"),
+    ("Cơm hến Bà Nở", "Cơm hến Bà Sáu"),
+    ("Chè Hẻm Huế", "Chè Huế Cô Ba"),
+    ("Chè Hẻm", "Chè Huế Cô Ba"),
+    ("Hoàng Cung", "Nhà hàng Cố Đô Xưa"),
 ]
+DEMO_NEW_NAMES = {new for _, new in DEMO_RENAMES}
 
 
 def rename_demo(obj):
@@ -51,7 +49,7 @@ def rename_demo(obj):
         return {k: rename_demo(v) for k, v in obj.items()}
     if isinstance(obj, list):
         return [rename_demo(v) for v in obj]
-    if isinstance(obj, str) and "(Mẫu)" not in obj and "Mẫu " not in obj:
+    if isinstance(obj, str) and obj not in DEMO_NEW_NAMES:
         for old, new in DEMO_RENAMES:
             if old in obj:
                 return obj.replace(old, new)
@@ -233,7 +231,7 @@ def pick_places(elements, pid, pname, clat, clon, region_dishes):
     return places
 
 
-# Tên chủ quán TƯỞNG TƯỢNG (kiểu đặt tên quán phổ biến); luôn kèm "(Mẫu)" nên không nhầm với quán thật
+# Tên chủ quán TƯỞNG TƯỢNG (kiểu đặt tên quán phổ biến); id luôn bắt đầu bằng "mau-" để phân biệt quán thật
 OWNERS = ["Cô Lan", "Chú Hai", "Bà Tư", "Anh Tuấn", "Chị Mai", "Út Hiền", "Cô Ba", "Chú Sáu", "Dì Năm",
           "Anh Khoa", "Chị Hạnh", "Bác Bảy", "Cô Thu", "Chú Tám", "Mợ Hoa", "Anh Phúc", "Chị Nga", "Ông Chín",
           "Cô Duyên", "Anh Long", "Chị Thảo", "Bà Mười", "Cô Hằng", "Chú Lộc", "Em Vy"]
@@ -242,7 +240,7 @@ STREET_HINTS = ["gần chợ", "gần trường học", "gần công viên", "g�
 
 
 def fictional_places(pid, pname, lat, lon, region_dishes, dish_names, real_places, anchors):
-    """Bù quán TƯỞNG TƯỢNG '(Mẫu)' để mỗi món đặc sản có ít nhất PLACES_PER_DISH quán.
+    """Bù quán TƯỞNG TƯỢNG để mỗi món đặc sản có ít nhất PLACES_PER_DISH quán.
     Đặt cách 80–400 m quanh một quán ăn có trên OpenStreetMap (để nằm trong khu dân cư, trên đất
     liền); tỉnh không có dữ liệu thì đặt trong bán kính ~1,5 km quanh trung tâm.
     Để trung tính: chưa có đánh giá, không menu/giá."""
@@ -256,7 +254,7 @@ def fictional_places(pid, pname, lat, lon, region_dishes, dish_names, real_place
     for d in region_dishes:
         for n in range(max(0, PLACES_PER_DISH - have.get(d["id"], 0))):
             for _ in range(30):
-                name = f"{dish_names[d['id']]} {rnd.choice(OWNERS)} (Mẫu)"
+                name = f"{dish_names[d['id']]} {rnd.choice(OWNERS)}"
                 if name not in used:
                     break
             used.add(name)
@@ -269,7 +267,7 @@ def fictional_places(pid, pname, lat, lon, region_dishes, dish_names, real_place
             doc = {
                 "regionId": pid,
                 "name": name,
-                "address": f"Quán tưởng tượng để demo – {rnd.choice(STREET_HINTS)}, {pname}",
+                "address": f"{rnd.choice(STREET_HINTS).capitalize()}, {pname}",
                 "location": {"_geo": [round(alat + dist * math.sin(angle), 6), round(alon + dist * math.cos(angle), 6)]},
                 "status": "active",
                 "trustScore": 0,
@@ -292,13 +290,13 @@ def fictional_places(pid, pname, lat, lon, region_dishes, dish_names, real_place
 def main():
     seed = json.loads(SEED.read_text(encoding="utf-8"))
     old_places = seed.get("places", {})
-    # Chỉ giữ 8 quán demo cố định ở Huế; quán "(Mẫu)" bù cho các tỉnh được sinh lại mỗi lần chạy
+    # Chỉ giữ 8 quán demo cố định ở Huế; quán tưởng tượng bù cho các tỉnh được sinh lại mỗi lần chạy
     demo_places = {k: v for k, v in old_places.items() if k.startswith("mau-") and v.get("regionId") == "hue"
                    and not k.startswith("mau-hue-")}
     seed = rename_demo(seed)
     demo_places = rename_demo(demo_places)
     for doc in demo_places.values():
-        doc["address"] = doc["address"].replace("Dữ liệu mẫu – ", "Quán tưởng tượng để demo – ")
+        doc["address"] = doc["address"].replace("Dữ liệu mẫu – ", "").replace("Quán tưởng tượng để demo – ", "")
 
     regions, dishes, places = {}, {}, {}
     missing = []
@@ -338,7 +336,7 @@ def main():
         if osm_file.exists():
             elements = json.loads(osm_file.read_text(encoding="utf-8")).get("elements", [])
             region_places = pick_places(elements, pid, pname, lat, lon, region_dishes)
-            # vị trí mọi quán ăn trên OSM (kể cả không khớp món) làm mốc đặt quán "(Mẫu)"
+            # vị trí mọi quán ăn trên OSM (kể cả không khớp món) làm mốc đặt quán tưởng tượng
             anchors = [(e.get("lat") or e.get("center", {}).get("lat"), e.get("lon") or e.get("center", {}).get("lon"))
                        for e in elements if e.get("tags", {}).get("amenity") in ("restaurant", "fast_food", "food_court")]
             anchors = [a for a in anchors if a[0] and distance_m(lat, lon, a[0], a[1]) < 6000]
@@ -370,20 +368,21 @@ def main():
     seed["_readme"] = (
         "Dữ liệu mẫu cho Food Map VN (≈ phần INSERT INTO của file .sql), sinh bằng tools/build_seed.py. "
         "Quán có id 'osm-…' là quán thật lấy từ OpenStreetMap (© OpenStreetMap contributors, ODbL), "
-        "để trung tính: chưa có đánh giá, không menu/giá. Quán id 'mau-…' tên '(Mẫu)' là quán tưởng tượng "
-        "để demo màu uy tín/cảnh báo giá. Giá món đặc sản là ước lượng. "
+        "để trung tính: chưa có đánh giá, không menu/giá. Quán id 'mau-…' là quán tưởng tượng"
+        " để đủ quán cho mỗi món. Giá món đặc sản là ước lượng. "
         "Quy ước: {\"_geo\": [vĩ độ, kinh độ]} = geopoint, {\"_serverTimestamp\": true} = thời điểm ghi, "
         "{\"_date\": \"yyyy-MM-dd\"} = timestamp. Tên trường theo mục 8.2 tài liệu đặc tả."
     )
     out = {"_readme": seed["_readme"], "regions": regions, "dishes": dishes, "places": places}
     for k, v in seed.items():
-        if k not in out:
+        # Không mang lại "currentUser" (số check-in / đánh giá / huy hiệu giả gắn vào tài khoản nạp dữ liệu)
+        if k not in out and k != "currentUser":
             out[k] = v
     SEED.write_text(json.dumps(out, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
     real = sum(1 for k in places if k.startswith("osm-"))
     fake = sum(1 for k, v in places.items() if k.startswith("mau-") and v["regionId"] != "hue")
-    print(f"Quán '(Mẫu)' bù cho đủ {PLACES_PER_DISH} quán/món: {fake}")
+    print(f"Quán tưởng tượng bù cho đủ {PLACES_PER_DISH} quán/món: {fake}")
     print(f"Vùng: {len(regions)}  Món: {len(dishes)}  Quán: {len(places)} (thật từ OSM: {real}, demo: {len(places) - real})")
     if missing:
         print(f"Chưa có dữ liệu OSM ({len(missing)} tỉnh): {', '.join(missing)}")

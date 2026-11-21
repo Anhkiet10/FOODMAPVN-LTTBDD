@@ -17,6 +17,28 @@ import kotlin.coroutines.resumeWithException
 
 private const val TAG = "FoodMapFirestore"
 
+/**
+ * Lỗi đọc dữ liệu thời gian thực (vd. PERMISSION_DENIED khi Rules trên Console chưa Publish bản mới).
+ * Trước đây chỉ ghi Logcat nên màn hình trông như "không có dữ liệu"; nay màn Admin lắng nghe để báo rõ.
+ */
+object FirestoreErrors {
+    private val _events = kotlinx.coroutines.flow.MutableSharedFlow<String>(extraBufferCapacity = 16)
+    val events: kotlinx.coroutines.flow.SharedFlow<String> = _events
+
+    internal fun report(where: String, error: Exception) {
+        val code = (error as? com.google.firebase.firestore.FirebaseFirestoreException)?.code
+        val msg = when (code) {
+            com.google.firebase.firestore.FirebaseFirestoreException.Code.PERMISSION_DENIED ->
+                "Không có quyền đọc $where: kiểm tra users/{uid}.role = \"admin\" và Publish firestore.rules mới trên Firebase Console"
+            com.google.firebase.firestore.FirebaseFirestoreException.Code.FAILED_PRECONDITION ->
+                "Truy vấn $where cần tạo index trên Firebase Console (xem Logcat FoodMapFirestore)"
+            else -> "Lỗi đọc $where: ${error.message}"
+        }
+        _events.tryEmit(msg)
+    }
+}
+
+
 /** Chờ một Task của Google Play Services trong coroutine. */
 suspend fun <T> Task<T>.awaitTask(): T = suspendCancellableCoroutine { cont ->
     addOnSuccessListener { cont.resume(it) }
@@ -25,10 +47,11 @@ suspend fun <T> Task<T>.awaitTask(): T = suspendCancellableCoroutine { cont ->
 }
 
 /** Lắng nghe một truy vấn theo thời gian thực. Lỗi chỉ được ghi log (xem Logcat, tag FoodMapFirestore). */
-fun Query.asFlow(): Flow<QuerySnapshot> = callbackFlow {
+fun Query.asFlow(label: String = "dữ liệu"): Flow<QuerySnapshot> = callbackFlow {
     val registration = addSnapshotListener { snapshot, error ->
         if (error != null) {
             Log.w(TAG, "Query lỗi: ${error.message}", error)
+            FirestoreErrors.report(label, error)
             return@addSnapshotListener
         }
         if (snapshot != null) trySend(snapshot)
@@ -40,6 +63,7 @@ fun DocumentReference.asFlow(): Flow<DocumentSnapshot> = callbackFlow {
     val registration = addSnapshotListener { snapshot, error ->
         if (error != null) {
             Log.w(TAG, "Document $path lỗi: ${error.message}", error)
+            FirestoreErrors.report(path, error)
             return@addSnapshotListener
         }
         if (snapshot != null) trySend(snapshot)

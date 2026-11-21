@@ -16,5 +16,6 @@ object FirestorePaths {
     const val SUGGESTIONS = "suggestions"
     const val BUSINESSES = "businesses"    // businesses/{uid}: doanh nghiệp (chủ quán) của tài khoản
     const val REPORTS = "reports"
+    const val APPEALS = "appeals" // kháng cáo của chủ quán khi quán bị tạm ngưng / đóng cửa
     const val CONFIG = "config"
 }

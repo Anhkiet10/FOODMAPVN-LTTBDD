@@ -20,6 +20,13 @@ data class Dish(
     val priceLow: Long? = null,
     /** Loại món (icon trên bản đồ, bộ lọc). */
     val category: FoodCategory = FoodCategory.OTHER,
+    /** Khám phá: thẻ "món của một quán" (mỗi quán bán món là một thẻ); null = đặc sản chưa có quán. */
+    val placeId: String? = null,
+    val placeName: String? = null,
+    /** Giá món tại quán này (menu, đồng). */
+    val placePrice: Long? = null,
+    /** Chủ quán đã tạo món (dishes.createdBy); null = món chung do Admin tạo. */
+    val createdBy: String? = null,
 )
 
 /** Món trong danh sách "Món muốn ăn". */
@@ -91,6 +98,8 @@ data class RegionSummary(
     val placeCount: Int,
     val isOpenNow: Boolean,
     val quickFilters: List<String>,
+    /** Admin ẩn vùng (regions.status == "hidden"): không hiện trong danh sách chọn vùng. */
+    val hidden: Boolean = false,
 ) {
     companion object {
         /** Tỉnh chưa có dữ liệu đặc sản. */

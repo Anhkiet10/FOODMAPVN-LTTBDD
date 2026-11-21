@@ -45,6 +45,16 @@ class FirebaseAuthRepository(
         awaitClose { auth.removeAuthStateListener(listener) }
     }
 
+    override val isLocked: Flow<Boolean> = currentUser
+        .map { it?.uid }
+        .distinctUntilChanged()
+        .flatMapLatest { uid ->
+            if (uid == null) flowOf(false)
+            else db.collection(FirestorePaths.USERS).document(uid).asFlow()
+                .map { it.getString("status") == "locked" }
+                .catch { emit(false) }
+        }
+
     override val isAdmin: Flow<Boolean> = currentUser
         .map { it?.uid }
         .distinctUntilChanged()
@@ -57,6 +67,7 @@ class FirebaseAuthRepository(
 
     override suspend fun signIn(email: String, password: String): Result<Unit> = runAuth {
         auth.signInWithEmailAndPassword(email.trim(), password).awaitTask()
+        ensureNotLocked()
     }
 
     override suspend fun register(name: String, email: String, password: String): Result<Unit> = runAuth {
@@ -124,6 +135,19 @@ class FirebaseAuthRepository(
     private suspend fun signInWithCredential(credential: AuthCredential): Result<Unit> = runAuth {
         auth.signInWithCredential(credential).awaitTask()
         ensureProfileOrThrow()
+        ensureNotLocked()
+    }
+
+    /** Tài khoản bị Admin khoá (users/{uid}.status == "locked") -> đăng xuất ngay và báo lỗi. */
+    private suspend fun ensureNotLocked() {
+        val uid = auth.currentUser?.uid ?: return
+        val status = runCatching {
+            db.collection(FirestorePaths.USERS).document(uid).get().awaitTask().getString("status")
+        }.getOrNull()
+        if (status == "locked") {
+            auth.signOut()
+            error("Tài khoản của bạn đã bị quản trị viên khoá")
+        }
     }
 
     /** Lần đầu đăng nhập bằng Google/Facebook/SĐT: tạo hồ sơ users/{uid}. */

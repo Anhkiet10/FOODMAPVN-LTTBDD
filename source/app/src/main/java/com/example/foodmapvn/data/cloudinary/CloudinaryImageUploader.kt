@@ -27,9 +27,36 @@ class CloudinaryImageUploader(
 
     override suspend fun upload(uri: Uri): Result<String> = withContext(Dispatchers.IO) {
         runCatching {
-            check(isConfigured) { "Chưa cấu hình Cloudinary (res/values/cloudinary.xml)" }
             val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
                 ?: error("Không đọc được ảnh")
+            uploadBytes(bytes)
+        }
+    }
+
+    /**
+     * Tải ảnh từ một địa chỉ web (vd. Wikimedia Commons) về rồi đưa lên Cloudinary.
+     * Dùng cho công cụ gắn ảnh minh hoạ ở bản debug.
+     */
+    suspend fun uploadFromUrl(sourceUrl: String): Result<String> = withContext(Dispatchers.IO) {
+        runCatching {
+            val conn = (URL(sourceUrl).openConnection() as HttpURLConnection).apply {
+                instanceFollowRedirects = true
+                connectTimeout = 15_000
+                readTimeout = 60_000
+                // Wikimedia yêu cầu User-Agent nêu rõ ứng dụng
+                setRequestProperty("User-Agent", "FoodMapVN/1.0 (student project; Android)")
+            }
+            val code = conn.responseCode
+            check(code in 200..299) { "Không tải được ảnh ($code): $sourceUrl" }
+            val bytes = conn.inputStream.use { it.readBytes() }
+            conn.disconnect()
+            uploadBytes(bytes)
+        }
+    }
+
+    private fun uploadBytes(bytes: ByteArray): String =
+        run {
+            check(isConfigured) { "Chưa cấu hình Cloudinary (res/values/cloudinary.xml)" }
             val boundary = "----FoodMap${UUID.randomUUID()}"
             val connection = (URL("https://api.cloudinary.com/v1_1/$cloudName/image/upload")
                 .openConnection() as HttpURLConnection).apply {
@@ -59,5 +86,4 @@ class CloudinaryImageUploader(
             check(code in 200..299) { "Tải ảnh thất bại ($code): $body" }
             JSONObject(body).getString("secure_url")
         }
-    }
 }

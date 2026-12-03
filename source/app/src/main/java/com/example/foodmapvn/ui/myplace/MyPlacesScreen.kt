@@ -1,5 +1,8 @@
 package com.example.foodmapvn.ui.myplace
 
+import com.example.foodmapvn.ui.components.skeletonItems
+import com.example.foodmapvn.ui.components.SkeletonListItem
+import com.example.foodmapvn.ui.components.SkeletonAsyncImage
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -61,7 +64,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import coil3.compose.AsyncImage
 import com.example.foodmapvn.R
 import com.example.foodmapvn.data.model.FoodCategory
 import com.example.foodmapvn.data.model.MyPlace
@@ -114,7 +116,7 @@ fun MyPlacesRoute(
                 val list = places
                 LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     when {
-                        list == null -> item { Text("Đang tải…", color = InkTertiary, modifier = Modifier.fillMaxWidth().padding(32.dp), textAlign = TextAlign.Center) }
+                        list == null -> skeletonItems(count = 3) { SkeletonListItem(thumbnailSize = 64.dp, lines = 3) }
                         list.isEmpty() -> item {
                             Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                                 Text("Bạn chưa có quán nào", fontWeight = FontWeight.Bold, color = Ink)
@@ -155,7 +157,7 @@ private fun MyPlaceCard(p: MyPlace, onClick: () -> Unit) {
     ) {
         Box(Modifier.size(64.dp).clip(RoundedCornerShape(12.dp)).background(SandDark), contentAlignment = Alignment.Center) {
             val photo = p.photos.firstOrNull()
-            if (photo != null) AsyncImage(photo, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            if (photo != null) SkeletonAsyncImage(photo, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
             else Icon(painterResource(R.drawable.ic_add), null, tint = InkTertiary)
         }
         Spacer(Modifier.width(12.dp))
@@ -242,7 +244,7 @@ private fun MyPlaceDetail(p: MyPlace, vm: MyPlacesViewModel, onViewAsCustomer: (
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 p.photos.forEach { url ->
                     Box(Modifier.size(100.dp).clip(RoundedCornerShape(12.dp)).background(SandDark)) {
-                        AsyncImage(url, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                        SkeletonAsyncImage(url, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                         if (p.photos.size > MyPlaceRepository.MIN_PHOTOS) {
                             Box(
                                 Modifier.align(Alignment.TopEnd).padding(4.dp).size(26.dp).clip(CircleShape)

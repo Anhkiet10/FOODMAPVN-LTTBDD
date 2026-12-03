@@ -94,7 +94,7 @@ class ExploreViewModel(
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
-        initialValue = ExploreUiState(),
+        initialValue = ExploreUiState(isLoading = true),
     )
 
     init {

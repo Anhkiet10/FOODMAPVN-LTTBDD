@@ -1,5 +1,7 @@
 package com.example.foodmapvn.ui.profile
 
+import com.example.foodmapvn.ui.components.SkeletonListItem
+import com.example.foodmapvn.ui.components.SkeletonList
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -82,7 +84,9 @@ fun MyReviewsScreen(
             Text("Đánh giá của tôi", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
         }
         when {
-            reviews == null -> Unit // đang tải: để trống, dữ liệu thường về rất nhanh
+            reviews == null -> SkeletonList(Modifier.padding(horizontal = 20.dp, vertical = 12.dp), count = 5) {
+                SkeletonListItem(lines = 3)
+            }
             reviews.isEmpty() -> Box(Modifier.fillMaxSize().padding(32.dp), contentAlignment = Alignment.Center) {
                 Text(
                     "Bạn chưa viết đánh giá nào.",

@@ -1,5 +1,7 @@
 package com.example.foodmapvn.ui.suggestion
 
+import com.example.foodmapvn.ui.components.SkeletonListItem
+import com.example.foodmapvn.ui.components.SkeletonList
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -64,7 +66,9 @@ fun MySuggestionsRoute(
     onNewSuggestionClick: () -> Unit,
 ) {
     val flow = remember(repository) { repository.getMySuggestions() }
-    val all by flow.collectAsState(initial = emptyList())
+    // null = đang tải lần đầu (hiện skeleton)
+    val loaded by flow.collectAsState<List<PlaceSuggestion>, List<PlaceSuggestion>?>(initial = null)
+    val all = loaded.orEmpty()
     var tab by rememberSaveable { mutableIntStateOf(0) }
     val tabs = listOf(SuggestionStatus.PENDING, SuggestionStatus.APPROVED, SuggestionStatus.REJECTED)
     val labels = listOf("Chờ duyệt", "Đã duyệt", "Từ chối")
@@ -86,7 +90,9 @@ fun MySuggestionsRoute(
                     }
                 }
             }
-            if (shown.isEmpty()) {
+            if (loaded == null) {
+                SkeletonList(Modifier.padding(16.dp), count = 4) { SkeletonListItem(thumbnailSize = 64.dp, lines = 3) }
+            } else if (shown.isEmpty()) {
                 Text("Chưa có đề xuất nào ở mục này", color = InkTertiary, fontSize = 14.sp, textAlign = TextAlign.Center,
                     modifier = Modifier.fillMaxWidth().padding(40.dp))
             }

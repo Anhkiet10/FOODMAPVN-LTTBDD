@@ -40,7 +40,7 @@ class SavedViewModel(
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
-        initialValue = SavedUiState(),
+        initialValue = SavedUiState(isLoading = true),
     )
 
     fun onTabSelected(tab: SavedTab) {

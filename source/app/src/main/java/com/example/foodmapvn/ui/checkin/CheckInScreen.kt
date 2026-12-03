@@ -1,10 +1,14 @@
 package com.example.foodmapvn.ui.checkin
 
+import com.example.foodmapvn.ui.components.SkeletonBox
+import com.example.foodmapvn.ui.components.SkeletonCircle
+import com.example.foodmapvn.ui.components.SkeletonLine
 import android.Manifest
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -103,8 +107,18 @@ fun CheckInScreen(
         modifier = modifier,
     ) { innerPadding ->
         if (place == null) {
-            Box(Modifier.fillMaxSize().padding(innerPadding), contentAlignment = Alignment.Center) {
-                Text("Đang tải thông tin quán...")
+            Column(
+                Modifier.fillMaxSize().padding(innerPadding).padding(24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                SkeletonLine(0.6f, 22.dp)
+                SkeletonLine(0.4f, 14.dp)
+                Spacer(Modifier.height(24.dp))
+                SkeletonCircle(160.dp)
+                Spacer(Modifier.height(24.dp))
+                SkeletonLine(0.8f, 14.dp)
+                SkeletonBox(Modifier.fillMaxWidth().height(52.dp), RoundedCornerShape(26.dp))
             }
             return@Scaffold
         }

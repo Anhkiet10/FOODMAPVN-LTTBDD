@@ -1,5 +1,7 @@
 package com.example.foodmapvn.ui.profile
 
+import com.example.foodmapvn.ui.components.SkeletonProfile
+import com.example.foodmapvn.ui.components.SkeletonAsyncImage
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -19,14 +21,12 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.ui.layout.ContentScale
-import coil3.compose.AsyncImage
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -87,9 +87,7 @@ fun ProfileRoute(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val seedMessage by viewModel.seedMessage.collectAsStateWithLifecycle()
     when (val current = state) {
-        ProfileScreenState.Loading -> Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            CircularProgressIndicator()
-        }
+        ProfileScreenState.Loading -> SkeletonProfile(modifier)
         ProfileScreenState.Guest -> GuestProfile(onLoginClick = onLoginClick, modifier = modifier)
         is ProfileScreenState.Content -> ProfileScreen(
             state = current.data,
@@ -338,7 +336,7 @@ private fun UserHeader(user: UserProfile, onClick: () -> Unit = {}) {
             contentAlignment = Alignment.Center,
         ) {
             if (!user.avatarUrl.isNullOrBlank()) {
-                AsyncImage(
+                SkeletonAsyncImage(
                     model = user.avatarUrl,
                     contentDescription = "Ảnh đại diện",
                     contentScale = ContentScale.Crop,

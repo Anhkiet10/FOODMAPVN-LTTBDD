@@ -26,7 +26,6 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil3.compose.AsyncImage
 import com.example.foodmapvn.R
 import com.example.foodmapvn.ui.theme.BrickRed
 import com.example.foodmapvn.ui.theme.FieldBorder
@@ -63,7 +62,7 @@ fun PhotoStrip(
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             photos.forEachIndexed { i, url ->
                 Box(Modifier.size(size.dp).clip(RoundedCornerShape(12.dp)).background(SandDark)) {
-                    AsyncImage(url, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                    SkeletonAsyncImage(url, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                     if (i == 0) {
                         Text(
                             "Đại diện", color = Color.White, fontSize = 10.sp,

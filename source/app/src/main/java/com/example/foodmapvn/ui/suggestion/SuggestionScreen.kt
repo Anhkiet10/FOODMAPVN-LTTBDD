@@ -1,5 +1,6 @@
 package com.example.foodmapvn.ui.suggestion
 
+import com.example.foodmapvn.ui.components.SkeletonAsyncImage
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -59,7 +60,6 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import coil3.compose.AsyncImage
 import com.example.foodmapvn.R
 import com.example.foodmapvn.data.model.Dish
 import com.example.foodmapvn.data.model.PlacePin
@@ -370,7 +370,7 @@ private fun Step2Form(
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 state.photoUris.forEach { uri ->
                     Box(Modifier.size(96.dp).clip(RoundedCornerShape(12.dp))) {
-                        AsyncImage(uri, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                        SkeletonAsyncImage(uri, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                         Box(
                             Modifier
                                 .align(Alignment.TopEnd)

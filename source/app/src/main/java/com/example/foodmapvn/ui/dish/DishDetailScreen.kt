@@ -1,5 +1,7 @@
 package com.example.foodmapvn.ui.dish
 
+import com.example.foodmapvn.ui.components.SkeletonAsyncImage
+import com.example.foodmapvn.ui.components.SkeletonDetail
 import android.content.Intent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.offset
@@ -36,7 +38,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -161,7 +162,7 @@ fun DishDetailScreen(
         },
     ) { padding ->
         when {
-            state.isLoading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+            state.isLoading -> SkeletonDetail(Modifier.padding(padding))
             state.notFound || state.dish == null -> NotFound(onBack)
             else -> DishContent(
                 dish = state.dish,
@@ -309,7 +310,7 @@ private fun DishContent(
                         modifier = Modifier.padding(bottom = 12.dp),
                     ) {
                         items(shownPhotos.size) { i ->
-                            coil3.compose.AsyncImage(
+                            SkeletonAsyncImage(
                                 model = shownPhotos[i], contentDescription = null,
                                 contentScale = androidx.compose.ui.layout.ContentScale.Crop,
                                 modifier = Modifier.size(96.dp).clip(RoundedCornerShape(12.dp)),

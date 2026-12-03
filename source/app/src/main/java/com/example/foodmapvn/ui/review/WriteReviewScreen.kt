@@ -1,5 +1,6 @@
 package com.example.foodmapvn.ui.review
 
+import com.example.foodmapvn.ui.components.SkeletonForm
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -136,9 +137,7 @@ fun WriteReviewScreen(
         modifier = modifier,
     ) { innerPadding ->
         if (place == null) {
-            Box(Modifier.fillMaxSize().padding(innerPadding), contentAlignment = Alignment.Center) {
-                Text("Đang tải thông tin quán...")
-            }
+            SkeletonForm(Modifier.padding(innerPadding), fields = 4)
             return@Scaffold
         }
 

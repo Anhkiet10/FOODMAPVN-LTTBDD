@@ -1,5 +1,11 @@
 package com.example.foodmapvn.ui.admin
 
+import com.example.foodmapvn.ui.components.SkeletonBox
+import com.example.foodmapvn.ui.components.SkeletonDetail
+import com.example.foodmapvn.ui.components.SkeletonLine
+import com.example.foodmapvn.ui.components.SkeletonListItem
+import com.example.foodmapvn.ui.components.skeletonItems
+import com.example.foodmapvn.ui.components.SkeletonAsyncImage
 import androidx.activity.compose.BackHandler
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.BorderStroke
@@ -21,6 +27,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -158,6 +165,8 @@ private class AdminAccount(
     val initial: String,
     val canSeed: Boolean,
     val onSeed: () -> Unit,
+    val canAddIllustrations: Boolean = false,
+    val onAddIllustrations: () -> Unit = {},
     val onCleanup: () -> Unit,
     val onOpenUserApp: () -> Unit,
     val onSignOut: () -> Unit,
@@ -180,6 +189,8 @@ fun AdminRoute(
         initial = name.trim().split(" ").lastOrNull()?.take(1)?.uppercase().orEmpty().ifBlank { "A" },
         canSeed = vm.canSeed,
         onSeed = vm::seedSampleData,
+        canAddIllustrations = vm.canAddIllustrations,
+        onAddIllustrations = vm::addHcmIllustrationPhotos,
         onCleanup = vm::cleanupSampleData,
         onOpenUserApp = onOpenUserApp,
         onSignOut = { vm.signOut(); onSignedOut() },
@@ -417,6 +428,13 @@ private fun AccountAvatar(account: AdminAccount) {
                     onClick = { open = false; account.onSeed() },
                 )
             }
+            if (account.canAddIllustrations) {
+                DropdownMenuItem(
+                    text = { Text("Gắn ảnh minh hoạ TP.HCM (debug)") },
+                    leadingIcon = { Icon(painterResource(R.drawable.ic_add), null) },
+                    onClick = { open = false; account.onAddIllustrations() },
+                )
+            }
             DropdownMenuItem(
                 text = { Text("Dọn dữ liệu thử") },
                 leadingIcon = { Icon(painterResource(R.drawable.ic_remove), null) },
@@ -516,6 +534,10 @@ private fun Thumb(url: String?, art: FoodArtType, size: Dp = 64.dp) {
     FoodImage(imageUrl = url, fallbackArt = art, modifier = Modifier.size(size).clip(RoundedCornerShape(14.dp)))
 }
 
+/** Skeleton Animation cho các danh sách của khu quản trị trong lúc chờ Firestore. */
+private fun LazyListScope.adminSkeleton(count: Int = 4) =
+    skeletonItems(count) { SkeletonListItem(thumbnailSize = 52.dp, lines = 3) }
+
 @Composable
 private fun EmptyHint(text: String) {
     Text(text, color = InkTertiary, fontSize = 14.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(32.dp))
@@ -581,6 +603,7 @@ private fun OverviewTab(
     val regions by vm.regions.collectAsStateWithLifecycle()
     val users by vm.users.collectAsStateWithLifecycle()
     val statsRegion by vm.statsRegionId.collectAsStateWithLifecycle()
+    val statsLoading by vm.statsLoading.collectAsStateWithLifecycle()
     var query by rememberSaveable { mutableStateOf("") }
 
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
@@ -620,6 +643,22 @@ private fun OverviewTab(
                         Shortcut(R.drawable.ic_person, InkSecondary, SandDark, u.name, u.email, 0, BrickRed) { onSearchUser(u.name) }
                     }
                 }
+            }
+            return@LazyColumn
+        }
+        if (statsLoading) {
+            item {
+                Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    repeat(2) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            repeat(2) { SkeletonBox(Modifier.weight(1f).height(104.dp), RoundedCornerShape(16.dp)) }
+                        }
+                    }
+                }
+            }
+            item { SectionTitle("Lối tắt") }
+            skeletonItems(count = 5, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
+                SkeletonListItem(thumbnailSize = 44.dp)
             }
             return@LazyColumn
         }
@@ -769,6 +808,9 @@ private fun ReviewTab(
     LaunchedEffect(segment) { if (segment < 3) vm.selectSuggestionTab(statuses[segment]) }
     var rejectingBusiness by remember { mutableStateOf<Business?>(null) }
     val ownerDishes by vm.ownerDishes.collectAsStateWithLifecycle()
+    val listLoading by vm.suggestionsLoading.collectAsStateWithLifecycle()
+    val businessesLoading by vm.pendingBusinessesLoading.collectAsStateWithLifecycle()
+    val dishesLoading by vm.ownerDishesLoading.collectAsStateWithLifecycle()
 
     Column(Modifier.fillMaxSize()) {
         TitleBar("Duyệt", account)
@@ -790,16 +832,18 @@ private fun ReviewTab(
                         fontSize = 13.sp, color = InkTertiary,
                     )
                 }
-                if (ownerDishes.isEmpty()) item { EmptyHint("Không có món nào") }
-                items(ownerDishes, key = { "d_" + it.dish.id }) { d -> OwnerDishRow(d) { onOpenDish(d) } }
+                if (dishesLoading) adminSkeleton()
+                else if (ownerDishes.isEmpty()) item { EmptyHint("Không có món nào") }
+                items(if (dishesLoading) emptyList() else ownerDishes, key = { "d_" + it.dish.id }) { d -> OwnerDishRow(d) { onOpenDish(d) } }
             } else if (segment == 3) {
                 item {
                     TextButton(onClick = onManageBusinesses) {
                         Text("Quản lý tất cả doanh nghiệp (đã xác minh, bị từ chối) ›", color = BrickRed, fontWeight = FontWeight.Bold)
                     }
                 }
-                if (businesses.isEmpty()) item { EmptyHint("Không có doanh nghiệp nào đang chờ xác minh") }
-                items(businesses, key = { "b_" + it.ownerId }) { b ->
+                if (businessesLoading) adminSkeleton()
+                else if (businesses.isEmpty()) item { EmptyHint("Không có doanh nghiệp nào đang chờ xác minh") }
+                items(if (businessesLoading) emptyList() else businesses, key = { "b_" + it.ownerId }) { b ->
                     BusinessCard(b, onApprove = { vm.reviewBusiness(b.ownerId, true) }, onReject = { rejectingBusiness = b })
                 }
             } else {
@@ -839,8 +883,9 @@ private fun ReviewTab(
                         }
                     }
                 }
-                if (visible.isEmpty()) item { EmptyHint("Chưa có đề xuất nào") }
-                items(visible, key = { it.suggestion.id }) { item -> SuggestionRow(item) { onOpen(item) } }
+                if (listLoading) adminSkeleton()
+                else if (visible.isEmpty()) item { EmptyHint("Chưa có đề xuất nào") }
+                items(if (listLoading) emptyList() else visible, key = { it.suggestion.id }) { item -> SuggestionRow(item) { onOpen(item) } }
             }
         }
     }
@@ -963,7 +1008,7 @@ private fun DishReviewDetail(
                     Spacer(Modifier.height(8.dp))
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         items(photos) { url ->
-                            coil3.compose.AsyncImage(
+                            SkeletonAsyncImage(
                                 model = url, contentDescription = null,
                                 contentScale = androidx.compose.ui.layout.ContentScale.Crop,
                                 modifier = Modifier.size(132.dp).clip(RoundedCornerShape(16.dp)).background(SandDark),
@@ -1079,7 +1124,7 @@ private fun SuggestionDetail(
                     Spacer(Modifier.height(8.dp))
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         items(photos) { url ->
-                            coil3.compose.AsyncImage(
+                            SkeletonAsyncImage(
                                 model = url, contentDescription = null,
                                 contentScale = androidx.compose.ui.layout.ContentScale.Crop,
                                 modifier = Modifier.size(132.dp).clip(RoundedCornerShape(16.dp)).background(SandDark),
@@ -1288,6 +1333,7 @@ private fun ReportsTab(
 ) {
     val tab by vm.reportTab.collectAsStateWithLifecycle()
     val list by vm.reports.collectAsStateWithLifecycle()
+    val listLoading by vm.reportsLoading.collectAsStateWithLifecycle()
     val stats by vm.stats.collectAsStateWithLifecycle()
     var fixing by remember { mutableStateOf<AdminReport?>(null) }
     val tabs = listOf(
@@ -1306,8 +1352,9 @@ private fun ReportsTab(
             return@Column
         }
         LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            if (list.isEmpty()) item { EmptyHint("Không có báo cáo nào") }
-            items(list, key = { it.id }) { r ->
+            if (listLoading) adminSkeleton()
+            else if (list.isEmpty()) item { EmptyHint("Không có báo cáo nào") }
+            items(if (listLoading) emptyList() else list, key = { it.id }) { r ->
                 ReportCard(r, vm, showActions = tab == AdminReportStatus.PENDING, onFix = { fixing = r }, onPlaceClick = onPlaceClick)
             }
         }
@@ -1382,6 +1429,7 @@ private fun ReportCard(r: AdminReport, vm: AdminViewModel, showActions: Boolean,
 private fun AppealsList(vm: AdminViewModel, onPlaceClick: (String?) -> Unit) {
     val appealTab by vm.appealTab.collectAsStateWithLifecycle()
     val list by vm.appeals.collectAsStateWithLifecycle()
+    val listLoading by vm.appealsLoading.collectAsStateWithLifecycle()
     var rejecting by remember { mutableStateOf<PlaceAppeal?>(null) }
     var accepting by remember { mutableStateOf<PlaceAppeal?>(null) }
     LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -1390,8 +1438,9 @@ private fun AppealsList(vm: AdminViewModel, onPlaceClick: (String?) -> Unit) {
                 AppealStatus.entries.forEach { st -> ChipPill(st.label, appealTab == st) { vm.selectAppealTab(st) } }
             }
         }
-        if (list.isEmpty()) item { EmptyHint("Không có kháng cáo nào") }
-        items(list, key = { "ap_" + it.id }) { a ->
+        if (listLoading) adminSkeleton()
+        else if (list.isEmpty()) item { EmptyHint("Không có kháng cáo nào") }
+        items(if (listLoading) emptyList() else list, key = { "ap_" + it.id }) { a ->
             AppealCard(a, onPlaceClick = { onPlaceClick(a.placeId) }, onAccept = { accepting = a }, onReject = { rejecting = a })
         }
     }
@@ -1490,7 +1539,7 @@ private fun EditPlaceDialog(r: AdminReport, vm: AdminViewModel, onDismiss: () ->
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (!r.quote.isNullOrBlank()) Text("Báo cáo: \"${r.quote}\"", fontSize = 13.sp, color = InkSecondary)
-                if (!loaded) Text("Đang tải…", color = InkTertiary)
+                if (!loaded) SkeletonLine(0.6f, 12.dp)
                 OutlinedTextField(name, { name = it }, label = { Text("Tên quán") }, singleLine = true)
                 OutlinedTextField(address, { address = it }, label = { Text("Địa chỉ") })
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1525,6 +1574,9 @@ private fun ContentTab(vm: AdminViewModel, account: AdminAccount, onPlaceClick: 
     val regions by vm.regions.collectAsStateWithLifecycle()
     val dishes by vm.dishes.collectAsStateWithLifecycle()
     val places by vm.places.collectAsStateWithLifecycle()
+    val regionsLoading by vm.regionsLoading.collectAsStateWithLifecycle()
+    val dishesLoading by vm.regionContentLoading.collectAsStateWithLifecycle()
+    val placesLoading by vm.regionPlacesLoading.collectAsStateWithLifecycle()
     val region = regions.firstOrNull { it.id == regionId }
     var adding by remember { mutableStateOf(false) }
     var editingDish by remember { mutableStateOf<AdminDish?>(null) }
@@ -1563,8 +1615,9 @@ private fun ContentTab(vm: AdminViewModel, account: AdminAccount, onPlaceClick: 
                 items(labels.size) { i -> ChipPill(labels[i], regionFilter == i) { regionFilter = i } }
             }
             LazyColumn(contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                if (shown.isEmpty()) item { EmptyHint("Không có vùng phù hợp") }
-                items(shown, key = { it.id }) { r ->
+                if (regionsLoading) adminSkeleton(6)
+                else if (shown.isEmpty()) item { EmptyHint("Không có vùng phù hợp") }
+                items(if (regionsLoading) emptyList() else shown, key = { it.id }) { r ->
                     RegionRow(
                         r,
                         onOpen = { if (r.exists) vm.selectRegion(r.id) else vm.initRegion(r) },
@@ -1613,8 +1666,9 @@ private fun ContentTab(vm: AdminViewModel, account: AdminAccount, onPlaceClick: 
                 Spacer(Modifier.height(10.dp))
             }
             if (segment == 0) {
-                if (shownDishes.isEmpty()) item { EmptyHint(if (dishes.isEmpty()) "Vùng này chưa có món" else "Không có món phù hợp") }
-                items(shownDishes, key = { it.id }) { d ->
+                if (dishesLoading) adminSkeleton()
+                else if (shownDishes.isEmpty()) item { EmptyHint(if (dishes.isEmpty()) "Vùng này chưa có món" else "Không có món phù hợp") }
+                items(if (dishesLoading) emptyList() else shownDishes, key = { it.id }) { d ->
                     Box(Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
                         DishRow(d, onOpen = { specialtyId = d.id }, onToggle = { vm.setDishVisible(d, it) }, onEdit = { editingDish = d }, onDelete = { deletingDish = d })
                     }
@@ -1644,8 +1698,9 @@ private fun ContentTab(vm: AdminViewModel, account: AdminAccount, onPlaceClick: 
                         colors = ButtonDefaults.buttonColors(containerColor = BrickRed),
                     ) { Text("+ Thêm quán vào ${region.name}", fontSize = 17.sp, fontWeight = FontWeight.Bold) }
                 }
-                if (shownPlaces.isEmpty()) item { EmptyHint("Không có quán phù hợp") }
-                items(shownPlaces, key = { "p_" + it.id }) { p ->
+                if (placesLoading) adminSkeleton()
+                else if (shownPlaces.isEmpty()) item { EmptyHint("Không có quán phù hợp") }
+                items(if (placesLoading) emptyList() else shownPlaces, key = { "p_" + it.id }) { p ->
                     Box(Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
                         PlaceRow(
                             p,
@@ -1934,6 +1989,7 @@ private enum class UserFilter(val label: String) { ALL("Tất cả"), ACTIVE("Ho
 @Composable
 private fun UsersTab(vm: AdminViewModel, account: AdminAccount, query: String, onQuery: (String) -> Unit) {
     val users by vm.users.collectAsStateWithLifecycle()
+    val usersLoading by vm.usersLoading.collectAsStateWithLifecycle()
     var filter by rememberSaveable { mutableStateOf(UserFilter.ALL) }
     var expanded by rememberSaveable { mutableStateOf<String?>(null) }
     var profile by remember { mutableStateOf<AdminUser?>(null) }
@@ -1953,8 +2009,9 @@ private fun UsersTab(vm: AdminViewModel, account: AdminAccount, query: String, o
             items(UserFilter.entries) { f -> ChipPill(f.label, filter == f) { filter = f } }
         }
         LazyColumn(contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            if (shown.isEmpty()) item { EmptyHint("Không có người dùng phù hợp") }
-            items(shown, key = { it.uid }) { u ->
+            if (usersLoading) adminSkeleton(6)
+            else if (shown.isEmpty()) item { EmptyHint("Không có người dùng phù hợp") }
+            items(if (usersLoading) emptyList() else shown, key = { it.uid }) { u ->
                 UserCard(
                     u,
                     showActions = !u.isAdmin && (u.reportCount > 0 || expanded == u.uid),
@@ -2060,7 +2117,7 @@ private fun UserCheckInsDialog(vm: AdminViewModel, u: AdminUser, onDismiss: () -
             val l = list
             LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 when {
-                    l == null -> item { EmptyHint("Đang tải…") }
+                    l == null -> adminSkeleton()
                     l.isEmpty() -> item { EmptyHint("Người này chưa check-in") }
                     else -> {
                         item { Text("${l.count { it.valid }} hợp lệ / ${l.size} lần", color = InkSecondary, fontSize = 14.sp) }
@@ -2141,12 +2198,13 @@ private fun AdminPlaceDetailScreen(vm: AdminViewModel, onBack: () -> Unit, onVie
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
                 Text("Chi tiết quán", fontSize = 14.sp, color = InkSecondary)
-                Text(p?.name ?: "Đang tải…", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                if (p == null) SkeletonLine(0.6f, 24.dp, Modifier.padding(top = 4.dp))
+                else Text(p.name, fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
             if (p != null) PlaceStatusPill(p.status)
         }
         if (p == null) {
-            EmptyHint("Đang tải thông tin quán… (quán có thể đã bị xoá)")
+            SkeletonDetail(heroHeight = 180.dp, listItems = 2)
             return@Column
         }
         LazyColumn(contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -2414,6 +2472,7 @@ private fun PlaceInfoDialog(initial: AdminPlaceInfo, onDismiss: () -> Unit, onSa
 @Composable
 private fun AllPlacesScreen(vm: AdminViewModel, warningOnlyAtStart: Boolean, onBack: () -> Unit, onCreate: (String?) -> Unit) {
     val places by vm.allPlaces.collectAsStateWithLifecycle()
+    val allPlacesLoading by vm.allPlacesLoading.collectAsStateWithLifecycle()
     val regions by vm.regions.collectAsStateWithLifecycle()
     var query by rememberSaveable { mutableStateOf("") }
     var regionId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -2454,8 +2513,9 @@ private fun AllPlacesScreen(vm: AdminViewModel, warningOnlyAtStart: Boolean, onB
                 }
             }
         }
-        if (shown.isEmpty()) item { EmptyHint(if (places.isEmpty()) "Đang tải danh sách quán…" else "Không có quán phù hợp") }
-        items(shown, key = { "ap_" + it.id }) { p ->
+        if (allPlacesLoading) adminSkeleton(6)
+        else if (shown.isEmpty()) item { EmptyHint(if (places.isEmpty()) "Chưa có quán nào" else "Không có quán phù hợp") }
+        items(if (allPlacesLoading) emptyList() else shown, key = { "ap_" + it.id }) { p ->
             Column(Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
                 if (regionId == null) {
                     Text(regionName[p.regionId] ?: p.regionId, fontSize = 12.sp, color = InkTertiary, modifier = Modifier.padding(start = 4.dp, bottom = 2.dp))
@@ -2665,6 +2725,7 @@ private fun FormLabel(text: String) {
 @Composable
 private fun BusinessesScreen(vm: AdminViewModel, onBack: () -> Unit) {
     val list by vm.businesses.collectAsStateWithLifecycle()
+    val businessesLoading by vm.businessesLoading.collectAsStateWithLifecycle()
     var query by rememberSaveable { mutableStateOf("") }
     var filter by rememberSaveable { mutableStateOf<BusinessStatus?>(BusinessStatus.PENDING) }
     var rejecting by remember { mutableStateOf<AdminBusiness?>(null) }
@@ -2697,8 +2758,9 @@ private fun BusinessesScreen(vm: AdminViewModel, onBack: () -> Unit) {
                 item { ChipPill("Tất cả (${list.size})", filter == null) { filter = null } }
             }
         }
-        if (shown.isEmpty()) item { EmptyHint("Không có doanh nghiệp nào") }
-        items(shown, key = { "biz_" + it.ownerId }) { b ->
+        if (businessesLoading) adminSkeleton()
+        else if (shown.isEmpty()) item { EmptyHint("Không có doanh nghiệp nào") }
+        items(if (businessesLoading) emptyList() else shown, key = { "biz_" + it.ownerId }) { b ->
             Box(Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
                 BusinessManageCard(
                     b,

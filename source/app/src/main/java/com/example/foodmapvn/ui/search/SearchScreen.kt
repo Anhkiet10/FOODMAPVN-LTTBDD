@@ -1,5 +1,8 @@
 package com.example.foodmapvn.ui.search
 
+import com.example.foodmapvn.ui.components.skeletonItems
+import com.example.foodmapvn.ui.components.SkeletonListItem
+import com.example.foodmapvn.ui.components.SkeletonAsyncImage
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
@@ -209,7 +212,9 @@ fun SearchScreen(
             contentPadding = PaddingValues(bottom = 24.dp),
             modifier = Modifier.fillMaxSize(),
         ) {
-            if (!state.isTyping) {
+            if (state.isLoading && text.isNotBlank()) {
+                skeletonItems(count = 6, modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) { SkeletonListItem() }
+            } else if (!state.isTyping) {
                 recentSection(state.recent, { q -> text = q; onRecentClick(q) }, onRecentRemove, onClearRecent)
             } else if (!state.hasResults) {
                 item {
@@ -441,7 +446,7 @@ private fun PlaceRow(r: PlaceResult, query: String, onClick: () -> Unit) = Resul
     leading = {
         val photo = r.place.imageUrl
         if (photo != null) {
-            coil3.compose.AsyncImage(
+            SkeletonAsyncImage(
                 model = photo, contentDescription = null,
                 contentScale = androidx.compose.ui.layout.ContentScale.Crop,
                 modifier = Modifier.size(56.dp).clip(RoundedCornerShape(12.dp)).background(Sand),

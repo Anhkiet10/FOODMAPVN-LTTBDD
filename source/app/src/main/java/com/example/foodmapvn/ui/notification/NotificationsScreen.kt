@@ -1,5 +1,7 @@
 package com.example.foodmapvn.ui.notification
 
+import com.example.foodmapvn.ui.components.SkeletonListItem
+import com.example.foodmapvn.ui.components.SkeletonList
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -62,7 +64,9 @@ fun NotificationsRoute(
     onMyPlacesClick: () -> Unit = {},
 ) {
     val flow = remember(repository) { repository.getNotifications() }
-    val items by flow.collectAsState(initial = emptyList())
+    // null = đang tải lần đầu (hiện skeleton)
+    val loaded by flow.collectAsState<List<NotificationItem>, List<NotificationItem>?>(initial = null)
+    val items = loaded.orEmpty()
     val scope = rememberCoroutineScope()
     val unread = items.count { !it.read }
 
@@ -75,7 +79,9 @@ fun NotificationsRoute(
                     }
                 }
             }
-            if (items.isEmpty()) {
+            if (loaded == null) {
+                SkeletonList(Modifier.padding(16.dp), count = 6) { SkeletonListItem(thumbnailSize = 40.dp, circleThumbnail = true) }
+            } else if (items.isEmpty()) {
                 Text(
                     "Chưa có thông báo nào", color = InkTertiary, fontSize = 14.sp, textAlign = TextAlign.Center,
                     modifier = Modifier.fillMaxWidth().padding(40.dp),

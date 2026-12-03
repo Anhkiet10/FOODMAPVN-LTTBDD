@@ -1,5 +1,6 @@
 package com.example.foodmapvn.ui.business
 
+import com.example.foodmapvn.ui.components.SkeletonForm
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -111,7 +112,7 @@ fun BusinessRegisterScreen(
         }
 
         if (!state.isLoaded) {
-            Box(Modifier.fillMaxWidth().padding(48.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+            SkeletonForm(fields = 4)
             return@Column
         }
 

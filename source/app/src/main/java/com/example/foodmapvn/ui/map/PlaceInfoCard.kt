@@ -1,5 +1,6 @@
 package com.example.foodmapvn.ui.map
 
+import com.example.foodmapvn.ui.components.SkeletonAsyncImage
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.PaddingValues
@@ -116,7 +117,7 @@ fun PlaceInfoCard(
             // Ảnh quán (nếu có) để người dùng nhận ra quán trước khi mở chi tiết
             p.imageUrl?.let { url ->
                 Spacer(Modifier.size(8.dp))
-                coil3.compose.AsyncImage(
+                SkeletonAsyncImage(
                     model = url, contentDescription = p.name,
                     contentScale = androidx.compose.ui.layout.ContentScale.Crop,
                     modifier = Modifier.padding(end = 8.dp).fillMaxWidth().height(120.dp).clip(RoundedCornerShape(16.dp)),

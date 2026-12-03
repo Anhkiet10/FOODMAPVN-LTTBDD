@@ -30,7 +30,11 @@ import com.example.foodmapvn.data.repository.BusinessRepository
 import com.example.foodmapvn.di.appContainer
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import com.example.foodmapvn.data.firebase.FirestoreErrors
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.onCompletion
+import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -56,6 +60,24 @@ class AdminViewModel(
     private val scope = viewModelScope
     private val keep = SharingStarted.WhileSubscribed(5_000)
 
+    // ----- Trạng thái đang tải (hiện Skeleton Animation thay cho "Không có...") -----
+    /** Bật cờ khi bắt đầu đọc, tắt khi có dữ liệu đầu tiên hoặc khi luồng kết thúc / lỗi. */
+    private fun <T> Flow<T>.trackLoading(flag: MutableStateFlow<Boolean>): Flow<T> =
+        onStart { flag.value = true }.onEach { flag.value = false }.onCompletion { flag.value = false }
+
+    val statsLoading = MutableStateFlow(true)
+    val suggestionsLoading = MutableStateFlow(true)
+    val pendingBusinessesLoading = MutableStateFlow(true)
+    val ownerDishesLoading = MutableStateFlow(true)
+    val reportsLoading = MutableStateFlow(true)
+    val appealsLoading = MutableStateFlow(true)
+    val regionsLoading = MutableStateFlow(true)
+    val regionContentLoading = MutableStateFlow(true)
+    val regionPlacesLoading = MutableStateFlow(true)
+    val allPlacesLoading = MutableStateFlow(true)
+    val businessesLoading = MutableStateFlow(true)
+    val usersLoading = MutableStateFlow(true)
+
     /** Thông báo ngắn (thành công / lỗi) hiển thị bằng Snackbar. */
     val message = MutableStateFlow<String?>(null)
     fun clearMessage() { message.value = null }
@@ -73,27 +95,28 @@ class AdminViewModel(
     // ----- Tổng quan (lọc theo vùng bằng nút "Tất cả ▾") -----
     val statsRegionId = MutableStateFlow<String?>(null)
     val stats: StateFlow<AdminStats> = statsRegionId
-        .flatMapLatest { adminRepository.getStats(it) }
+        .flatMapLatest { adminRepository.getStats(it).trackLoading(statsLoading) }
         .stateIn(scope, keep, AdminStats())
     fun selectStatsRegion(id: String?) { statsRegionId.value = id }
 
     // ----- Duyệt quán + doanh nghiệp -----
     val suggestionTab = MutableStateFlow(SuggestionStatus.PENDING)
     val suggestions: StateFlow<List<AdminSuggestion>> = suggestionTab
-        .flatMapLatest { adminRepository.getSuggestions(it) }
+        .flatMapLatest { adminRepository.getSuggestions(it).trackLoading(suggestionsLoading) }
         .stateIn(scope, keep, emptyList())
     /** Luôn có danh sách chờ để tìm kiếm ở Tổng quan và đếm số ở tab. */
     val pendingSuggestions: StateFlow<List<AdminSuggestion>> =
         adminRepository.getSuggestions(SuggestionStatus.PENDING).stateIn(scope, keep, emptyList())
     /** Đăng ký doanh nghiệp người dùng gửi (businesses where status == pending) – UC-22. */
     val pendingBusinesses: StateFlow<List<Business>> = businessRepository.getPendingBusinesses()
+        .trackLoading(pendingBusinessesLoading)
         .catch { e -> message.value = "Không đọc được danh sách doanh nghiệp: ${e.message}"; emit(emptyList()) }
         .stateIn(scope, keep, emptyList())
 
     // ----- Duyệt món chủ quán thêm -----
     val dishReviewTab = MutableStateFlow(com.example.foodmapvn.data.model.DishReviewStatus.PENDING)
     val ownerDishes: StateFlow<List<com.example.foodmapvn.data.model.AdminPendingDish>> = dishReviewTab
-        .flatMapLatest { adminRepository.getOwnerDishes(it) }
+        .flatMapLatest { adminRepository.getOwnerDishes(it).trackLoading(ownerDishesLoading) }
         .stateIn(scope, keep, emptyList())
     fun selectDishReviewTab(s: com.example.foodmapvn.data.model.DishReviewStatus) { dishReviewTab.value = s }
     fun approveDish(item: com.example.foodmapvn.data.model.AdminPendingDish) =
@@ -104,18 +127,18 @@ class AdminViewModel(
     // ----- Báo cáo -----
     val reportTab = MutableStateFlow(AdminReportStatus.PENDING)
     val reports: StateFlow<List<AdminReport>> = reportTab
-        .flatMapLatest { adminRepository.getReports(it) }
+        .flatMapLatest { adminRepository.getReports(it).trackLoading(reportsLoading) }
         .stateIn(scope, keep, emptyList())
 
     // ----- Đặc sản & vùng -----
-    val regions: StateFlow<List<AdminRegion>> = adminRepository.getRegions().stateIn(scope, keep, emptyList())
+    val regions: StateFlow<List<AdminRegion>> = adminRepository.getRegions().trackLoading(regionsLoading).stateIn(scope, keep, emptyList())
     val selectedRegionId = MutableStateFlow<String?>(null)
     val dishes: StateFlow<List<AdminDish>> = selectedRegionId
-        .flatMapLatest { id -> if (id == null) flowOf(emptyList()) else adminRepository.getDishes(id) }
+        .flatMapLatest { id -> if (id == null) flowOf(emptyList()) else adminRepository.getDishes(id).trackLoading(regionContentLoading) }
         .stateIn(scope, keep, emptyList())
 
     val places: StateFlow<List<AdminPlace>> = selectedRegionId
-        .flatMapLatest { id -> if (id == null) flowOf(emptyList()) else adminRepository.getPlaces(id) }
+        .flatMapLatest { id -> if (id == null) flowOf(emptyList()) else adminRepository.getPlaces(id).trackLoading(regionPlacesLoading) }
         .stateIn(scope, keep, emptyList())
 
     /** Tạm ngưng / đóng quán: hỏi lý do trước (gửi kèm thông báo cho chủ quán). Mở lại thì làm ngay. */
@@ -167,7 +190,7 @@ class AdminViewModel(
     // ----- Kháng cáo của chủ quán -----
     val appealTab = MutableStateFlow(com.example.foodmapvn.data.model.AppealStatus.PENDING)
     val appeals: StateFlow<List<com.example.foodmapvn.data.model.PlaceAppeal>> = appealTab
-        .flatMapLatest { adminRepository.getAppeals(it) }
+        .flatMapLatest { adminRepository.getAppeals(it).trackLoading(appealsLoading) }
         .stateIn(scope, keep, emptyList())
     fun selectAppealTab(s: com.example.foodmapvn.data.model.AppealStatus) { appealTab.value = s }
     fun acceptAppeal(a: com.example.foodmapvn.data.model.PlaceAppeal, note: String?) =
@@ -207,7 +230,7 @@ class AdminViewModel(
         act("Đã xoá quán \"$name\"") { adminRepository.deletePlace(id, regionId) }
 
     /** Lối tắt "Quản lý quán": mọi quán, lọc theo vùng / trạng thái trên màn hình. */
-    val allPlaces: StateFlow<List<AdminPlace>> = adminRepository.getAllPlaces().stateIn(scope, keep, emptyList())
+    val allPlaces: StateFlow<List<AdminPlace>> = adminRepository.getAllPlaces().trackLoading(allPlacesLoading).stateIn(scope, keep, emptyList())
 
     fun deletePlace(p: AdminPlace) {
         val region = p.regionId.ifBlank { selectedRegionId.value ?: "" }.ifBlank { return }
@@ -229,7 +252,7 @@ class AdminViewModel(
     }
 
     // ----- Doanh nghiệp (UC-22) -----
-    val businesses: StateFlow<List<AdminBusiness>> = adminRepository.getBusinesses().stateIn(scope, keep, emptyList())
+    val businesses: StateFlow<List<AdminBusiness>> = adminRepository.getBusinesses().trackLoading(businessesLoading).stateIn(scope, keep, emptyList())
     fun revokeBusiness(b: AdminBusiness, reason: String) =
         act("Đã thu hồi xác minh \"${b.name}\"") { businessRepository.review(b.ownerId, false, "Thu hồi xác minh: $reason") }
     fun deleteBusiness(b: AdminBusiness) = act("Đã xoá hồ sơ \"${b.name}\"") { adminRepository.deleteBusiness(b.ownerId) }
@@ -280,7 +303,7 @@ class AdminViewModel(
     }
 
     // ----- Người dùng -----
-    val users: StateFlow<List<AdminUser>> = adminRepository.getUsers().stateIn(scope, keep, emptyList())
+    val users: StateFlow<List<AdminUser>> = adminRepository.getUsers().trackLoading(usersLoading).stateIn(scope, keep, emptyList())
     val reportedUserCount: StateFlow<Int> = users.map { list -> list.count { it.reportCount > 0 } }.stateIn(scope, keep, 0)
 
 
@@ -340,6 +363,25 @@ class AdminViewModel(
                 },
                 onFailure = { "Nạp dữ liệu mẫu lỗi: ${it.message}" },
             )
+        }
+    }
+
+    /** Debug: gắn ảnh minh hoạ (Wikimedia Commons) cho đặc sản và quán ở TP.HCM. */
+    val canAddIllustrations: Boolean =
+        seeder != null && imageUploader is com.example.foodmapvn.data.cloudinary.CloudinaryImageUploader
+    val addingIllustrations = MutableStateFlow(false)
+    fun addHcmIllustrationPhotos() {
+        val up = imageUploader as? com.example.foodmapvn.data.cloudinary.CloudinaryImageUploader ?: return
+        if (addingIllustrations.value) return
+        addingIllustrations.value = true
+        scope.launch {
+            val tool = com.example.foodmapvn.data.firebase.HcmIllustrationPhotos(
+                com.google.firebase.firestore.FirebaseFirestore.getInstance(), up,
+            )
+            message.value = "Đang gắn ảnh minh hoạ TP.HCM…"
+            message.value = tool.attachAll { /* tiến độ: ghi log, không làm phiền snackbar */ android.util.Log.d("FoodMap", it) }
+                .fold(onSuccess = { it }, onFailure = { "Gắn ảnh lỗi: ${it.message}" })
+            addingIllustrations.value = false
         }
     }
 

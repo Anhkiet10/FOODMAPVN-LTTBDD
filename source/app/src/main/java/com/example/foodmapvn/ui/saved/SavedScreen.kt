@@ -1,5 +1,7 @@
 package com.example.foodmapvn.ui.saved
 
+import com.example.foodmapvn.ui.components.skeletonItems
+import com.example.foodmapvn.ui.components.SkeletonListItem
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -136,7 +138,9 @@ fun SavedScreen(
             }
         }
 
-        when (state.selectedTab) {
+        if (state.isLoading) {
+            skeletonItems(count = 6, modifier = Modifier.padding(vertical = 10.dp)) { SkeletonListItem() }
+        } else when (state.selectedTab) {
             SavedTab.DISHES -> {
                 item {
                     RegionProgress(

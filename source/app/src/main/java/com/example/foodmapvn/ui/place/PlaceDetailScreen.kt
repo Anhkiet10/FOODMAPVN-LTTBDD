@@ -1,5 +1,9 @@
 package com.example.foodmapvn.ui.place
 
+import com.example.foodmapvn.ui.components.skeletonItems
+import com.example.foodmapvn.ui.components.SkeletonListItem
+import com.example.foodmapvn.ui.components.SkeletonDetail
+import com.example.foodmapvn.ui.components.SkeletonAsyncImage
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.background
@@ -79,6 +83,7 @@ fun PlaceDetailRoute(
 ) {
     val place by viewModel.placeDetail.collectAsStateWithLifecycle()
     val reviews by viewModel.reviews.collectAsStateWithLifecycle()
+    val reviewsLoading by viewModel.reviewsLoading.collectAsStateWithLifecycle()
     val dishes by viewModel.dishes.collectAsStateWithLifecycle()
     val message by viewModel.message.collectAsStateWithLifecycle()
     val loginGate = LocalLoginGate.current
@@ -86,6 +91,7 @@ fun PlaceDetailRoute(
     PlaceDetailScreen(
         place = place,
         reviews = reviews,
+        reviewsLoading = reviewsLoading,
         onBack = onBack,
         // Lưu quán cần tài khoản: khách được đưa sang Đăng nhập
         onToggleSave = { loginGate.requireLogin { viewModel.toggleSavePlace() } },
@@ -119,6 +125,8 @@ fun PlaceDetailScreen(
     onDishClick: (String) -> Unit = {},
     message: String? = null,
     onMessageShown: () -> Unit = {},
+    /** Đang tải đánh giá: hiện khung skeleton ở mục Đánh giá. */
+    reviewsLoading: Boolean = false,
 ) {
     val context = LocalContext.current
     val snackbar = remember { SnackbarHostState() }
@@ -163,9 +171,7 @@ fun PlaceDetailScreen(
         modifier = modifier,
     ) { innerPadding ->
         if (place == null) {
-            Box(Modifier.fillMaxSize().padding(innerPadding), contentAlignment = Alignment.Center) {
-                Text("Đang tải thông tin quán...")
-            }
+            SkeletonDetail(Modifier.padding(innerPadding), heroHeight = 200.dp)
             return@Scaffold
         }
 
@@ -379,7 +385,11 @@ fun PlaceDetailScreen(
                 Spacer(Modifier.height(12.dp))
             }
 
-            if (reviews.isEmpty()) {
+            if (reviewsLoading) {
+                skeletonItems(count = 2, modifier = Modifier.padding(vertical = 8.dp)) {
+                    SkeletonListItem(thumbnailSize = 36.dp, circleThumbnail = true, lines = 3)
+                }
+            } else if (reviews.isEmpty()) {
                 item {
                     Text(
                         "Chưa có đánh giá nào cho quán này. Hãy là người đầu tiên viết đánh giá!",
@@ -518,7 +528,7 @@ fun ReviewCard(review: ReviewItem) {
                 Spacer(Modifier.height(8.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     review.photos.take(4).forEach { url ->
-                        coil3.compose.AsyncImage(
+                        SkeletonAsyncImage(
                             model = url,
                             contentDescription = "Ảnh đánh giá",
                             contentScale = androidx.compose.ui.layout.ContentScale.Crop,

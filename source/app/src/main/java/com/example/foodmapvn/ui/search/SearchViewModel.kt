@@ -46,6 +46,8 @@ data class SearchUiState(
     val dishes: List<Dish> = emptyList(),
     val places: List<PlaceResult> = emptyList(),
     val provinces: List<Province> = emptyList(),
+    /** Dữ liệu món / quán chưa tải xong: đang gõ thì hiện skeleton thay vì "Không tìm thấy". */
+    val isLoading: Boolean = false,
 ) {
     val isTyping: Boolean get() = query.isNotBlank()
     val hasResults: Boolean get() = dishes.isNotEmpty() || places.isNotEmpty() || provinces.isNotEmpty()
@@ -98,7 +100,7 @@ class SearchViewModel(
     }
         // Lọc hàng trăm quán chạy ở luồng nền, không làm giật ô nhập / bàn phím
         .flowOn(Dispatchers.Default)
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SearchUiState())
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SearchUiState(isLoading = true))
 
     init {
         // Có quyền vị trí thì dùng để tính khoảng cách tới quán

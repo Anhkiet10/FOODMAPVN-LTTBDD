@@ -53,6 +53,9 @@ import com.example.foodmapvn.data.model.Dish
 import com.example.foodmapvn.ui.components.FoodImage
 import com.example.foodmapvn.ui.components.InfoTag
 import com.example.foodmapvn.ui.components.PagerDots
+import com.example.foodmapvn.ui.components.SkeletonCard
+import com.example.foodmapvn.ui.components.SkeletonLine
+import com.example.foodmapvn.ui.components.skeletonItems
 import com.example.foodmapvn.ui.theme.FoodmapvnTheme
 import com.example.foodmapvn.ui.theme.SearchBarBg
 import com.example.foodmapvn.ui.theme.SuccessGreen
@@ -138,7 +141,9 @@ fun ExploreScreen(
                 onFilterSelected = onFilterSelected,
             )
         }
-        if (state.dishes.isEmpty() && state.regionName.isNotEmpty() && state.advancedFilters.activeCount > 0) {
+        if (state.isLoading) {
+            skeletonItems(count = 3, modifier = Modifier.padding(horizontal = 16.dp)) { SkeletonCard() }
+        } else if (state.dishes.isEmpty() && state.regionName.isNotEmpty() && state.advancedFilters.activeCount > 0) {
             item {
                 Text(
                     "Không có món nào có quán thỏa bộ lọc. Bấm \"Lọc\" để nới điều kiện.",
@@ -230,7 +235,12 @@ private fun SearchHeader(
                 modifier = Modifier.size(22.dp),
             )
             Spacer(Modifier.width(8.dp))
-            Column(Modifier.weight(1f)) {
+            if (state.isLoading) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    SkeletonLine(0.8f, 14.dp)
+                    SkeletonLine(0.55f, 10.dp)
+                }
+            } else Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         state.regionName,

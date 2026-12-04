@@ -25,3 +25,6 @@ __pycache__/
 
 # Tài liệu xuất ra (Word) để ngoài git, lưu tại C:\LTTBDD-BT\Claude outputs
 Claude outputs/
+
+# APK release build ra (đã upload lên GitHub Releases)
+/app/release/

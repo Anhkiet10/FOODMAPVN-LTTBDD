@@ -1,5 +1,7 @@
 package com.example.foodmapvn.ui.profile
 
+import com.example.foodmapvn.ui.components.SkeletonForm
+import com.example.foodmapvn.ui.components.SkeletonAsyncImage
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -46,7 +48,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import coil3.compose.AsyncImage
 import com.example.foodmapvn.R
 import com.example.foodmapvn.ui.theme.FoodmapvnTheme
 
@@ -96,7 +97,7 @@ fun EditProfileScreen(
         }
 
         if (!state.isLoaded) {
-            Box(Modifier.fillMaxWidth().padding(48.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+            SkeletonForm(fields = 3, withAvatar = true)
             return@Column
         }
 
@@ -160,7 +161,7 @@ private fun AvatarPreview(picked: Uri?, url: String?, initial: String, onClick: 
     ) {
         val model: Any? = picked ?: url
         if (model != null) {
-            AsyncImage(
+            SkeletonAsyncImage(
                 model = model,
                 contentDescription = "Ảnh đại diện",
                 contentScale = ContentScale.Crop,

@@ -36,7 +36,32 @@ class FirestoreUserRepository(
     /** Khách không có hồ sơ: flow không phát gì, ProfileViewModel hiển thị màn Khách. */
     override fun getUser(): Flow<UserProfile> = auth.uidFlow().flatMapLatest { uid ->
         if (uid == null) emptyFlow()
-        else userDoc(uid).asFlow().map { it.toUserProfile() }
+        else kotlinx.coroutines.flow.combine(
+            userDoc(uid).asFlow(),
+            db.collection(FirestorePaths.REVIEWS).whereEqualTo("userId", uid).asFlow("đánh giá của bạn"),
+            db.collection(FirestorePaths.CHECKINS).whereEqualTo("userId", uid).asFlow("check-in của bạn"),
+            db.collection(FirestorePaths.SUGGESTIONS).whereEqualTo("userId", uid).asFlow("đề xuất của bạn"),
+        ) { user, reviews, checkIns, suggestions ->
+            // Đếm từ dữ liệu thật thay vì users/{uid}.stats (bộ đếm cũ có thể lệch / là số mẫu)
+            val valid = checkIns.documents.filter { it.getBoolean("valid") != false }
+            // BR-09: huy hiệu "Người địa phương" tính từ check-in thật (vùng có nhiều check-in nhất đã đạt)
+            val badgeRegion = valid.groupBy { it.getString("regionId") ?: "" }
+                .filterKeys { it.isNotBlank() }
+                .filter { (_, list) ->
+                    badgeCalculator.progress(list.size, list.mapNotNull { it.getString("placeId") }.distinct().size, null).status ==
+                        com.example.foodmapvn.data.model.BadgeStatus.ACHIEVED
+                }
+                .maxByOrNull { it.value.size }?.key
+            val badgeName = badgeRegion?.let { id ->
+                com.example.foodmapvn.data.local.VietnamProvinces.all.firstOrNull { it.id == id }?.name ?: id
+            }
+            user.toUserProfile().copy(
+                checkInCount = valid.size,
+                reviewCount = reviews.documents.count { (it.getString("status") ?: "visible") == "visible" },
+                suggestedPlaceCount = suggestions.size(),
+                localBadge = badgeName?.let { "Người địa phương · $it" },
+            )
+        }
     }
 
     override fun getRegionBadges(): Flow<List<RegionBadge>> = auth.uidFlow().flatMapLatest { uid ->

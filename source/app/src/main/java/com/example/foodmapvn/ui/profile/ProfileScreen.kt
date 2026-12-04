@@ -1,5 +1,7 @@
 package com.example.foodmapvn.ui.profile
 
+import com.example.foodmapvn.ui.components.SkeletonProfile
+import com.example.foodmapvn.ui.components.SkeletonAsyncImage
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -19,14 +21,12 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.ui.layout.ContentScale
-import coil3.compose.AsyncImage
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -77,6 +77,7 @@ fun ProfileRoute(
     onReviewPlaceClick: (placeId: String) -> Unit = {},
     onWishlistClick: () -> Unit = {},
     onMySuggestionsClick: () -> Unit = {},
+    onMyPlacesClick: () -> Unit = {},
     onAdminClick: () -> Unit = {},
     onBusinessClick: () -> Unit = {},
     onNewSuggestionClick: () -> Unit = {},
@@ -86,9 +87,7 @@ fun ProfileRoute(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val seedMessage by viewModel.seedMessage.collectAsStateWithLifecycle()
     when (val current = state) {
-        ProfileScreenState.Loading -> Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            CircularProgressIndicator()
-        }
+        ProfileScreenState.Loading -> SkeletonProfile(modifier)
         ProfileScreenState.Guest -> GuestProfile(onLoginClick = onLoginClick, modifier = modifier)
         is ProfileScreenState.Content -> ProfileScreen(
             state = current.data,
@@ -101,6 +100,7 @@ fun ProfileRoute(
             onReviewClick = { review -> if (review.placeId.isNotBlank()) onReviewPlaceClick(review.placeId) },
             onWishlistClick = onWishlistClick,
             onMySuggestionsClick = onMySuggestionsClick,
+            onMyPlacesClick = onMyPlacesClick,
             onAdminClick = onAdminClick,
             onBusinessClick = onBusinessClick,
             onNewSuggestionClick = onNewSuggestionClick,
@@ -179,6 +179,7 @@ fun ProfileScreen(
     onReviewClick: (ReviewSummary) -> Unit = {},
     onWishlistClick: () -> Unit = {},
     onMySuggestionsClick: () -> Unit = {},
+    onMyPlacesClick: () -> Unit = {},
     onAdminClick: () -> Unit = {},
     onBusinessClick: () -> Unit = {},
     onNewSuggestionClick: () -> Unit = {},
@@ -273,23 +274,14 @@ fun ProfileScreen(
             MenuDivider()
             MenuRow("Đề xuất quán của tôi", state.mySuggestionCount, onMySuggestionsClick)
             MenuDivider()
-        }
-        // "Tải dữ liệu vùng để dùng offline": tạm ẩn — hạng mục cắt đầu tiên nếu thiếu thời gian (Kế hoạch mục 6)
-        if (state.isAdmin) {
-            MenuRow("Quản trị (duyệt đề xuất, xử lý báo cáo)", null, onAdminClick)
+            MenuRow("Quán của tôi", null, onMyPlacesClick)
             MenuDivider()
         }
-        if (canSeed) {
-            // Chỉ có ở bản debug: nạp app/src/debug/assets/seed-data.json lên Firestore
-            MenuRow("Nạp dữ liệu mẫu (debug, cần role admin)", null, onSeedClick)
-            seedMessage?.let {
-                Text(
-                    it,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(bottom = 8.dp),
-                )
-            }
+        // "Tải dữ liệu vùng để dùng offline": tạm ẩn — hạng mục cắt đầu tiên nếu thiếu thời gian (Kế hoạch mục 6)
+        // Chức năng Admin (duyệt, báo cáo, nạp dữ liệu mẫu) đã chuyển vào khu Quản trị;
+        // ở đây chỉ còn lối quay lại khi Admin đang xem app như người dùng
+        if (state.isAdmin) {
+            MenuRow("Về trang Quản trị", null, onAdminClick)
             MenuDivider()
         }
         Text(
@@ -344,7 +336,7 @@ private fun UserHeader(user: UserProfile, onClick: () -> Unit = {}) {
             contentAlignment = Alignment.Center,
         ) {
             if (!user.avatarUrl.isNullOrBlank()) {
-                AsyncImage(
+                SkeletonAsyncImage(
                     model = user.avatarUrl,
                     contentDescription = "Ảnh đại diện",
                     contentScale = ContentScale.Crop,

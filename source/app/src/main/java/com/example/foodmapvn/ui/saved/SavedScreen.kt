@@ -1,5 +1,7 @@
 package com.example.foodmapvn.ui.saved
 
+import com.example.foodmapvn.ui.components.skeletonItems
+import com.example.foodmapvn.ui.components.SkeletonListItem
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -17,7 +19,16 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -59,14 +70,21 @@ fun SavedRoute(
     viewModel: SavedViewModel = viewModel(factory = SavedViewModel.Factory),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    SavedScreen(
-        state = state,
-        onTabSelected = viewModel::onTabSelected,
-        onToggleEaten = viewModel::onToggleEaten,
-        onDishClick = { onDishClick(it.id) },
-        onPlaceClick = { onPlaceClick(it.id) },
-        modifier = modifier,
-    )
+    val message by viewModel.message.collectAsStateWithLifecycle()
+    val snackbar = remember { SnackbarHostState() }
+    LaunchedEffect(message) { message?.let { snackbar.showSnackbar(it); viewModel.onMessageShown() } }
+    Box(modifier) {
+        SavedScreen(
+            state = state,
+            onTabSelected = viewModel::onTabSelected,
+            onToggleEaten = viewModel::onToggleEaten,
+            onDishClick = { onDishClick(it.id) },
+            onPlaceClick = { onPlaceClick(it.id) },
+            onRemoveDish = viewModel::onRemoveDish,
+            onRemovePlace = viewModel::onRemovePlace,
+        )
+        SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
+    }
 }
 
 @Composable
@@ -78,7 +96,28 @@ fun SavedScreen(
     onDishClick: (SavedDish) -> Unit = {},
     onPlaceClick: (SavedPlace) -> Unit = {},
     onRouteClick: () -> Unit = {},
+    onRemoveDish: (SavedDish) -> Unit = {},
+    onRemovePlace: (SavedPlace) -> Unit = {},
 ) {
+    // Hỏi lại trước khi xoá để tránh bấm nhầm
+    var removingDish by remember { mutableStateOf<SavedDish?>(null) }
+    var removingPlace by remember { mutableStateOf<SavedPlace?>(null) }
+    removingDish?.let { d ->
+        ConfirmRemoveDialog(
+            title = "Xoá món khỏi danh sách?",
+            text = "\"${d.name}\" sẽ bị xoá khỏi Món muốn ăn.",
+            onDismiss = { removingDish = null },
+            onConfirm = { removingDish = null; onRemoveDish(d) },
+        )
+    }
+    removingPlace?.let { p ->
+        ConfirmRemoveDialog(
+            title = "Bỏ lưu quán?",
+            text = "\"${p.name}\" sẽ bị xoá khỏi Quán đã lưu.",
+            onDismiss = { removingPlace = null },
+            onConfirm = { removingPlace = null; onRemovePlace(p) },
+        )
+    }
     LazyColumn(
         modifier = modifier
             .fillMaxSize()
@@ -99,7 +138,9 @@ fun SavedScreen(
             }
         }
 
-        when (state.selectedTab) {
+        if (state.isLoading) {
+            skeletonItems(count = 6, modifier = Modifier.padding(vertical = 10.dp)) { SkeletonListItem() }
+        } else when (state.selectedTab) {
             SavedTab.DISHES -> {
                 item {
                     RegionProgress(
@@ -115,6 +156,7 @@ fun SavedScreen(
                             dish = dish,
                             onClick = { onDishClick(dish) },
                             onToggleEaten = { onToggleEaten(dish) },
+                            onRemove = { removingDish = dish },
                         )
                         if (index < state.dishes.lastIndex) {
                             HorizontalDivider(
@@ -124,15 +166,7 @@ fun SavedScreen(
                         }
                     }
                 }
-                val route = state.routeSuggestion
-                if (route != null && state.remainingCount > 0) {
-                    item {
-                        Column {
-                            Spacer(Modifier.height(16.dp))
-                            RouteSuggestionCard(route, state.remainingCount, onRouteClick)
-                        }
-                    }
-                }
+                // Đã bỏ thẻ "Gợi ý lộ trình" theo yêu cầu (RouteSuggestionCard giữ lại nếu cần dùng lại)
             }
 
             SavedTab.PLACES -> {
@@ -147,7 +181,7 @@ fun SavedScreen(
                 }
                 itemsIndexed(state.places, key = { _, p -> p.id }) { index, place ->
                     Column {
-                        SavedPlaceRow(place, onClick = { onPlaceClick(place) })
+                        SavedPlaceRow(place, onClick = { onPlaceClick(place) }, onRemove = { removingPlace = place })
                         if (index < state.places.lastIndex) {
                             HorizontalDivider(
                                 color = MaterialTheme.colorScheme.outlineVariant,
@@ -227,7 +261,7 @@ private fun RegionProgress(regionName: String, eaten: Int, total: Int, progress:
 }
 
 @Composable
-private fun SavedDishRow(dish: SavedDish, onClick: () -> Unit, onToggleEaten: () -> Unit) {
+private fun SavedDishRow(dish: SavedDish, onClick: () -> Unit, onToggleEaten: () -> Unit, onRemove: () -> Unit = {}) {
     val subtitle = when {
         dish.placeName == null -> "Chưa chọn quán"
         dish.distance == null -> dish.placeName
@@ -263,7 +297,32 @@ private fun SavedDishRow(dish: SavedDish, onClick: () -> Unit, onToggleEaten: ()
             )
         }
         EatenCheck(checked = dish.isEaten, onClick = onToggleEaten)
+        RemoveButton(onRemove)
     }
+}
+
+/** Nút xoá (thùng rác) ở cuối mỗi dòng. */
+@Composable
+private fun RemoveButton(onClick: () -> Unit) {
+    IconButton(onClick = onClick, modifier = Modifier.size(40.dp)) {
+        Icon(
+            painterResource(R.drawable.ic_close),
+            contentDescription = "Xoá",
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(20.dp),
+        )
+    }
+}
+
+@Composable
+private fun ConfirmRemoveDialog(title: String, text: String, onDismiss: () -> Unit, onConfirm: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = { Text(text) },
+        confirmButton = { TextButton(onClick = onConfirm) { Text("Xoá", color = MaterialTheme.colorScheme.error) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Huỷ") } },
+    )
 }
 
 @Composable
@@ -342,7 +401,7 @@ private fun RouteSuggestionCard(route: RouteSuggestion, remaining: Int, onClick:
 }
 
 @Composable
-private fun SavedPlaceRow(place: SavedPlace, onClick: () -> Unit) {
+private fun SavedPlaceRow(place: SavedPlace, onClick: () -> Unit, onRemove: () -> Unit = {}) {
     Row(
         Modifier
             .fillMaxWidth()
@@ -378,6 +437,8 @@ private fun SavedPlaceRow(place: SavedPlace, onClick: () -> Unit) {
                 color = SuccessGreen,
             )
         }
+        Spacer(Modifier.width(4.dp))
+        RemoveButton(onRemove)
     }
 }
 

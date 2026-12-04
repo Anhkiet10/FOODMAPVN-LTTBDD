@@ -29,13 +29,43 @@ class FirestoreSavedRepository(
     override fun getSavedDishes(): Flow<List<SavedDish>> = auth.uidFlow().flatMapLatest { uid ->
         if (uid == null) flowOf(emptyList())
         else userDoc(uid).collection(FirestorePaths.WISHLIST).asFlow()
-            .map { snapshot -> snapshot.documents.map { it.toSavedDish() } }
+            .map { snapshot ->
+                // Ảnh = ảnh món của quán đã lưu kèm (menu[].photos); không kèm quán -> hình minh hoạ
+                snapshot.documents.map { d ->
+                    val saved = d.toSavedDish()
+                    val placeId = d.getString("placeId")
+                    // Món lưu kèm quán -> ảnh món của chính quán đó; không kèm quán -> ảnh cài cho món.
+                    // Không mượn ảnh quán / món khác, không dùng ảnh chụp lại lúc lưu.
+                    saved.copy(imageUrl = placeId?.let { livePlaceDishPhoto(it, d.id) })
+                }
+            }
     }
+
+    /** Ảnh món của quán (menu[].photos); quán đã tạo ra món thì ảnh món chung. Không lấy ảnh quán. */
+    private suspend fun livePlaceDishPhoto(placeId: String, dishId: String): String? = runCatching {
+        val doc = db.collection(FirestorePaths.PLACES).document(placeId).get().awaitTask()
+        val menuPhoto = (doc.get("menu") as? List<*>).orEmpty().mapNotNull { it as? Map<*, *> }
+            .firstOrNull { it["dishId"] == dishId }?.let { (it["photos"] as? List<*>)?.firstOrNull()?.toString() }
+        if (menuPhoto != null) return@runCatching menuPhoto
+        val dish = db.collection(FirestorePaths.DISHES).document(dishId).get().awaitTask()
+        val own = dish.getString("imageUrl") ?: (dish.get("photos") as? List<*>)?.firstOrNull()?.toString()
+        com.example.foodmapvn.domain.DishPhotos.atPlace(null, own, dish.getString("createdBy"), doc.getString("suggestedBy"))
+    }.getOrNull()
+
+    private suspend fun livePlacePhoto(placeId: String): String? = runCatching {
+        val doc = db.collection(FirestorePaths.PLACES).document(placeId).get().awaitTask()
+        (doc.get("photos") as? List<*>)?.firstOrNull()?.toString() ?: doc.getString("imageUrl")
+    }.getOrNull()
 
     override fun getSavedPlaces(): Flow<List<SavedPlace>> = auth.uidFlow().flatMapLatest { uid ->
         if (uid == null) flowOf(emptyList())
         else userDoc(uid).collection(FirestorePaths.SAVED_PLACES).asFlow()
-            .map { snapshot -> snapshot.documents.map { it.toSavedPlace() } }
+            .map { snapshot ->
+                snapshot.documents.map { d ->
+                    val saved = d.toSavedPlace()
+                    saved.copy(imageUrl = livePlacePhoto(d.id) ?: saved.imageUrl)
+                }
+            }
     }
 
     /**
@@ -91,6 +121,12 @@ class FirestoreSavedRepository(
     override suspend fun removeDish(dishId: String): Result<Unit> = runCatching {
         val uid = auth.currentUser?.uid ?: error("Hãy đăng nhập")
         userDoc(uid).collection(FirestorePaths.WISHLIST).document(dishId).delete().awaitTask()
+        Unit
+    }
+
+    override suspend fun removePlace(placeId: String): Result<Unit> = runCatching {
+        val uid = auth.currentUser?.uid ?: error("Hãy đăng nhập")
+        userDoc(uid).collection(FirestorePaths.SAVED_PLACES).document(placeId).delete().awaitTask()
         Unit
     }
 }

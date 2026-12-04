@@ -58,4 +58,13 @@ class ExploreFilterTest {
         assertTrue(TextSearch.matches("BÚN hue", "Bún bò Huế"))
         assertFalse(TextSearch.matches("com hen", "Bún bò Huế"))
     }
+
+    @Test fun textSearchHandlesVietnameseDStroke() {
+        assertTrue(TextSearch.matches("dac san", "Đặc sản Huế"))
+        assertTrue(TextSearch.matches("banh mi", "Bánh mì Phượng"))
+    }
+    @Test fun sortPlacesWithoutLocationUsesTrustScore() {
+        val sorted = ExploreFilter.sortPlaces(listOf(bad, near), null)
+        assertEquals(listOf("near", "bad"), sorted.map { it.id })
+    }
 }

@@ -70,4 +70,18 @@ class CheckInValidatorTest {
         val lastCheckIn = now - (10 * 86_400_000L) // 10 days ago
         assertFalse(validator.reviewHasCheckIn(lastCheckIn, now))
     }
+
+    @Test
+    fun checkIn_exact12HoursBoundary_isValid() {
+        val now = System.currentTimeMillis()
+        val lastCheckIn = now - (12 * 3_600_000L)
+        val result = validator.validate(placeLat, placeLon, placeLat, placeLon, lastCheckIn, now)
+        assertTrue(result is CheckInResult.Valid)
+    }
+    @Test
+    fun reviewHasCheckIn_exact7DaysBoundary_returnsTrue() {
+        val now = System.currentTimeMillis()
+        val lastCheckIn = now - (7 * 86_400_000L)
+        assertTrue(validator.reviewHasCheckIn(lastCheckIn, now))
+    }
 }

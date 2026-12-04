@@ -35,6 +35,7 @@ fun DocumentSnapshot.toPlaceSuggestion(): PlaceSuggestion? {
         rejectReason = str("rejectReason"),
         dishName = str("dishName"),
         photos = strings("photos").ifEmpty { listOfNotNull(str("photoUrl")) },
+        dishPhotos = strings("dishPhotos"),
         category = str("category"),
         description = str("description"),
         createdAt = time("createdAt")?.toDate()

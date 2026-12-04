@@ -27,6 +27,8 @@ data class PlaceSuggestion(
     val category: String? = null,
     /** Mô tả quán người đề xuất viết (khung "Ghi chú của người đề xuất" trong Figma). */
     val description: String? = null,
+    /** Ảnh món chính (tối đa 5), tách riêng với ảnh quán [photos]; khi duyệt -> menu[].photos. */
+    val dishPhotos: List<String> = emptyList(),
 )
 
 // Dữ liệu người dùng nhập vào khi gửi đề xuất new
@@ -36,6 +38,8 @@ data class NewSuggestion(
     /** Tên món người dùng nhập; luôn gửi kèm để Admin thấy đúng chữ người dùng gõ. */
     val dishName: String? = null,
     val photos: List<String> = emptyList(),
+    /** Ảnh món chính (tách riêng với ảnh quán). */
+    val dishPhotos: List<String> = emptyList(),
     val category: String? = null,
     val description: String? = null,
     val name: String,

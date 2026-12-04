@@ -1,5 +1,6 @@
 package com.example.foodmapvn.data.firebase
 
+import com.example.foodmapvn.data.repository.MyPlaceRepository
 import com.example.foodmapvn.data.firebase.mapper.toAdminDish
 import com.example.foodmapvn.data.firebase.mapper.toAdminRegion
 import com.example.foodmapvn.data.firebase.mapper.toAdminUser
@@ -370,10 +371,23 @@ class FirestoreAdminRepository(
         )
         s.openHours?.split("-", "–")?.map { it.trim() }?.takeIf { it.size == 2 && it.all { t -> t.isNotEmpty() } }
             ?.let { place["openTime"] = it[0]; place["closeTime"] = it[1] }
-        s.photos.ifEmpty { listOfNotNull(s.photoUrl) }.takeIf { it.isNotEmpty() }?.let { place["photos"] = it.take(5) }
+        val suggestionPhotos = s.photos.ifEmpty { listOfNotNull(s.photoUrl) }.take(5)
+        if (suggestionPhotos.isNotEmpty()) place["photos"] = suggestionPhotos
+        // Món chính trong thực đơn: giá + ảnh món chính chủ quán tải lúc đề xuất (tách riêng với ảnh quán),
+        // để Khám phá có ảnh món ngay. Ảnh quán không dùng làm ảnh món (quy tắc DishPhotos).
+        val dishPhotos = s.dishPhotos.filter { it.isNotBlank() }
+        fun menuItem(name: String?): Map<String, Any>? {
+            if (s.price == null && dishPhotos.isEmpty()) return null
+            return buildMap {
+                put("dishId", s.dishId)
+                name?.let { put("name", it) }
+                s.price?.let { put("price", it) }
+                if (dishPhotos.isNotEmpty()) put("photos", dishPhotos.take(MyPlaceRepository.MAX_DISH_PHOTOS))
+            }
+        }
         s.category?.let { place["category"] = it }
         s.description?.takeIf { it.isNotBlank() }?.let { place["description"] = it }
-        s.price?.let { place["menu"] = listOf(mapOf("dishId" to s.dishId, "name" to item.dishName, "price" to it)) }
+        menuItem(item.dishName)?.let { place["menu"] = listOf(it) }
 
         // Món người dùng tự nhập chưa có trong danh mục -> tạo món mới của vùng (hiển thị ngay)
         val dishRef = db.collection(FirestorePaths.DISHES).document(s.dishId)
@@ -385,8 +399,7 @@ class FirestoreAdminRepository(
                     (s.category?.let { mapOf("category" to it) } ?: emptyMap()),
             ).awaitTask()
             runCatching { db.collection(FirestorePaths.REGIONS).document(s.regionId).update("dishCount", FieldValue.increment(1)).awaitTask() }
-            place["menu"] = s.price?.let { listOf(mapOf("dishId" to s.dishId, "name" to name, "price" to it)) }
-            if (place["menu"] == null) place.remove("menu")
+            menuItem(name)?.let { place["menu"] = listOf(it) } ?: place.remove("menu")
         }
         db.batch().apply {
             set(placeRef, place)

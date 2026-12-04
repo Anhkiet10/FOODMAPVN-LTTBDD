@@ -16,6 +16,8 @@ data class Dish(
     val art: FoodArtType,
     val photoCount: Int = 5,
     val imageUrl: String? = null,
+    /** Toàn bộ ảnh món (Khám phá: ảnh món của chính quán trên thẻ, vuốt ngang); trống = chỉ [imageUrl]. */
+    val photos: List<String> = emptyList(),
     /** Giá thấp của mặt bằng giá (priceP25, đồng) — dùng cho bộ lọc giá; null = chưa có giá. */
     val priceLow: Long? = null,
     /** Loại món (icon trên bản đồ, bộ lọc). */

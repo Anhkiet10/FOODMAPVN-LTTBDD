@@ -1115,22 +1115,19 @@ private fun SuggestionDetail(
         }
         LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             item { MiniMap(item.regionName, s.location.latitude, s.location.longitude) }
-            // Chỉ hiện ảnh người đề xuất tải lên (tối đa 5), không chèn hình minh hoạ
+            // Chỉ hiện ảnh người đề xuất tải lên (mỗi loại tối đa 5), không chèn hình minh hoạ; ảnh quán và ảnh món tách riêng
             val photos = s.photos.ifEmpty { listOfNotNull(s.photoUrl) }
             item {
-                if (photos.isEmpty()) {
+                if (photos.isEmpty() && s.dishPhotos.isEmpty()) {
                     Text("Người đề xuất chưa tải ảnh nào", fontSize = 14.sp, color = InkTertiary)
-                } else {
-                    Text("Ảnh người đề xuất tải lên (${photos.size})", fontSize = 14.sp, color = InkSecondary)
-                    Spacer(Modifier.height(8.dp))
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        items(photos) { url ->
-                            SkeletonAsyncImage(
-                                model = url, contentDescription = null,
-                                contentScale = androidx.compose.ui.layout.ContentScale.Crop,
-                                modifier = Modifier.size(132.dp).clip(RoundedCornerShape(16.dp)).background(SandDark),
-                            )
-                        }
+                } else Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (photos.isNotEmpty()) {
+                        Text("Ảnh quán (${photos.size})", fontSize = 14.sp, color = InkSecondary)
+                        SuggestionPhotoRow(photos)
+                    }
+                    if (s.dishPhotos.isNotEmpty()) {
+                        Text("Ảnh món chính · ${item.dishName} (${s.dishPhotos.size})", fontSize = 14.sp, color = InkSecondary)
+                        SuggestionPhotoRow(s.dishPhotos)
                     }
                 }
             }
@@ -3075,4 +3072,18 @@ private fun MenuItemDialog(
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Hủy", color = InkSecondary) } },
     )
+}
+
+/** Dải ảnh đề xuất (Admin xem trước khi duyệt). */
+@Composable
+private fun SuggestionPhotoRow(photos: List<String>) {
+    LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        items(photos) { url ->
+            SkeletonAsyncImage(
+                model = url, contentDescription = null,
+                contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                modifier = Modifier.size(132.dp).clip(RoundedCornerShape(16.dp)).background(SandDark),
+            )
+        }
+    }
 }

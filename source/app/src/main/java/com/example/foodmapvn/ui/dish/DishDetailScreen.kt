@@ -222,8 +222,9 @@ private fun DishContent(
         item {
             Box {
                 // Chỉ ảnh cài cho món này (hoặc ảnh món của quán đang xem); chưa có -> hình minh hoạ
-                FoodImage(
-                    imageUrl = shownPhotos.firstOrNull(),
+                // Nhiều ảnh món -> vuốt ngang ngay trên ảnh lớn (bộ đếm "2/4")
+                com.example.foodmapvn.ui.components.PhotoPager(
+                    photos = shownPhotos.map { com.example.foodmapvn.ui.components.PagerPhoto(it) },
                     fallbackArt = dish.art,
                     modifier = Modifier.fillMaxWidth().height(250.dp),
                 )
@@ -303,21 +304,7 @@ private fun DishContent(
                             .padding(horizontal = 12.dp, vertical = 7.dp),
                     )
                 }
-                // Ảnh món (2–5 ảnh): dải ảnh vuốt ngang dưới tiêu đề
-                if (shownPhotos.size > 1) {
-                    androidx.compose.foundation.lazy.LazyRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.padding(bottom = 12.dp),
-                    ) {
-                        items(shownPhotos.size) { i ->
-                            SkeletonAsyncImage(
-                                model = shownPhotos[i], contentDescription = null,
-                                contentScale = androidx.compose.ui.layout.ContentScale.Crop,
-                                modifier = Modifier.size(96.dp).clip(RoundedCornerShape(12.dp)),
-                            )
-                        }
-                    }
-                }
+                // Nhiều ảnh món: vuốt ngay trên ảnh lớn đầu trang (PhotoPager), không cần dải ảnh riêng
                 if (dish.description.isNotBlank()) {
                     Text(dish.description, fontSize = 15.sp, lineHeight = 22.sp, color = Ink)
                 }

@@ -155,7 +155,8 @@ service cloud.firestore {
         && (d.status != 'rejected' || reqStr(d, 'rejectReason'))
         && reqTime(d, 'createdAt') && optTime(d, 'reviewedAt')
         && optInt(d, 'price') && optStr(d, 'openHours') && optStr(d, 'photoUrl')
-        && optStr(d, 'rejectReason') && optStr(d, 'reviewedBy') && optStr(d, 'placeId') && optCategory(d);
+        && optStr(d, 'rejectReason') && optStr(d, 'reviewedBy') && optStr(d, 'placeId') && optCategory(d)
+        && optList(d, 'photos') && optList(d, 'dishPhotos');
     }
 
     // Doanh nghiệp (chủ quán): businesses/{uid}. Chỉ doanh nghiệp đã duyệt mới được đề xuất quán.

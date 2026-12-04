@@ -63,6 +63,8 @@ class FirestoreSuggestionRepository(
         val photos = input.photos.ifEmpty { listOfNotNull(input.photoUrl) }.filter { it.isNotBlank() }.take(5)
         photos.firstOrNull()?.let { data["photoUrl"] = it }
         if (photos.isNotEmpty()) data["photos"] = photos
+        // Ảnh món chính: tách riêng với ảnh quán
+        input.dishPhotos.filter { it.isNotBlank() }.take(5).takeIf { it.isNotEmpty() }?.let { data["dishPhotos"] = it }
         input.category?.let { data["category"] = it }
         input.description?.trim()?.takeIf { it.isNotEmpty() }?.let { data["description"] = it.take(1000) }
         col.document().set(data).awaitTask()

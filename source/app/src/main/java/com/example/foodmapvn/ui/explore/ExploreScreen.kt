@@ -325,22 +325,18 @@ private fun FilterChipItem(label: String, selected: Boolean, onClick: () -> Unit
 @Composable
 private fun DishCard(dish: Dish, onClick: () -> Unit, onViewPlaces: () -> Unit, modifier: Modifier = Modifier) {
     Column(modifier.fillMaxWidth()) {
-        Box(
-            Modifier
+        // Nhiều ảnh món của quán -> vuốt ngang để xem; bấm ảnh mở chi tiết như trước
+        com.example.foodmapvn.ui.components.PhotoPager(
+            photos = dish.photos.ifEmpty { listOfNotNull(dish.imageUrl) }
+                .map { com.example.foodmapvn.ui.components.PagerPhoto(it) },
+            fallbackArt = dish.art,
+            modifier = Modifier
                 .fillMaxWidth()
                 .height(150.dp)
-                .clip(RoundedCornerShape(12.dp))
-                .clickable(onClick = onClick)
-        ) {
-            FoodImage(dish.imageUrl, dish.art, Modifier.fillMaxSize())
-            PagerDots(
-                count = dish.photoCount,
-                selected = 0,
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .padding(bottom = 8.dp),
-            )
-        }
+                .clip(RoundedCornerShape(12.dp)),
+            showCounter = false,
+            onClick = onClick,
+        )
         Spacer(Modifier.height(10.dp))
         Text(dish.name, style = MaterialTheme.typography.titleMedium)
         Spacer(Modifier.height(4.dp))

@@ -116,6 +116,8 @@ fun SuggestionNewRoute(
             onPhoto = vm::setPhoto,
             onAddPhotos = vm::addPhotos,
             onRemovePhoto = vm::removePhoto,
+            onAddDishPhotos = vm::addDishPhotos,
+            onRemoveDishPhoto = vm::removeDishPhoto,
             onCategory = vm::setCategory,
             onDescription = vm::setDescription,
             onSubmit = vm::submit,
@@ -284,14 +286,17 @@ private fun Step2Form(
     onPhoto: (Uri?) -> Unit,
     onAddPhotos: (List<Uri>) -> Unit = {},
     onRemovePhoto: (Uri) -> Unit = {},
+    onAddDishPhotos: (List<Uri>) -> Unit = {},
+    onRemoveDishPhoto: (Uri) -> Unit = {},
     onCategory: (com.example.foodmapvn.data.model.FoodCategory) -> Unit = {},
     onDescription: (String) -> Unit = {},
     onSubmit: () -> Unit,
     onBack: () -> Unit,
     snackbar: SnackbarHostState,
 ) {
-    // Chọn nhiều ảnh một lần (tối đa 5 tính cả ảnh đã chọn)
-    val pick = rememberLauncherForActivityResult(ActivityResultContracts.GetMultipleContents()) { onAddPhotos(it) }
+    // Chọn nhiều ảnh một lần (tối đa 5 tính cả ảnh đã chọn): ảnh quán và ảnh món chính chọn riêng
+    val pickPlace = rememberLauncherForActivityResult(ActivityResultContracts.GetMultipleContents()) { onAddPhotos(it) }
+    val pickDish = rememberLauncherForActivityResult(ActivityResultContracts.GetMultipleContents()) { onAddDishPhotos(it) }
 
     Scaffold(
         topBar = {
@@ -363,43 +368,23 @@ private fun Step2Form(
             Text("Loại món * (icon trên bản đồ)", fontWeight = FontWeight.SemiBold)
             com.example.foodmapvn.ui.components.CategoryPicker(state.category, onCategory)
 
-            Text(
-                "Ảnh quán * (${state.photoUris.size}/${SuggestionViewModel.MAX_PHOTOS}, ít nhất 1 ảnh)",
-                fontWeight = FontWeight.SemiBold,
+            PhotoPickerGrid(
+                title = "Ảnh quán * (${state.photoUris.size}/${SuggestionViewModel.MAX_PHOTOS}, ít nhất 1 ảnh) · mặt tiền, không gian",
+                uris = state.photoUris,
+                enabled = !state.uploading,
+                uploading = state.uploading,
+                onAdd = { pickPlace.launch("image/*") },
+                onRemove = onRemovePhoto,
             )
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                state.photoUris.forEach { uri ->
-                    Box(Modifier.size(96.dp).clip(RoundedCornerShape(12.dp))) {
-                        SkeletonAsyncImage(uri, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-                        Box(
-                            Modifier
-                                .align(Alignment.TopEnd)
-                                .padding(4.dp)
-                                .size(26.dp)
-                                .clip(androidx.compose.foundation.shape.CircleShape)
-                                .background(Color.Black.copy(alpha = 0.55f))
-                                .clickable(enabled = !state.uploading) { onRemovePhoto(uri) },
-                            contentAlignment = Alignment.Center,
-                        ) { Icon(painterResource(R.drawable.ic_close), "Bỏ ảnh", tint = Color.White, modifier = Modifier.size(16.dp)) }
-                    }
-                }
-                if (state.photoUris.size < SuggestionViewModel.MAX_PHOTOS) {
-                    Box(
-                        Modifier
-                            .size(96.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(12.dp))
-                            .clickable(enabled = !state.uploading) { pick.launch("image/*") },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        if (state.uploading) CircularProgressIndicator(Modifier.size(28.dp))
-                        else Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Icon(painterResource(R.drawable.ic_add), null)
-                            Text("Thêm", style = MaterialTheme.typography.labelSmall)
-                        }
-                    }
-                }
-            }
+            PhotoPickerGrid(
+                title = "Ảnh món chính * (${state.dishPhotoUris.size}/${SuggestionViewModel.MAX_PHOTOS}, ít nhất 1 ảnh)" +
+                    state.dishText.trim().takeIf { it.isNotEmpty() }?.let { " · $it" }.orEmpty(),
+                uris = state.dishPhotoUris,
+                enabled = !state.uploading,
+                uploading = state.uploading,
+                onAdd = { pickDish.launch("image/*") },
+                onRemove = onRemoveDishPhoto,
+            )
 
             Button(
                 onClick = onSubmit,
@@ -415,6 +400,53 @@ private fun Step2Form(
             }
             OutlinedButton(onClick = onBack, modifier = Modifier.fillMaxWidth()) {
                 Text("Quay lại bản đồ")
+            }
+        }
+    }
+}
+
+/** Lưới chọn ảnh (tối đa [SuggestionViewModel.MAX_PHOTOS]): ô ảnh có nút bỏ + ô "Thêm". */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun PhotoPickerGrid(
+    title: String,
+    uris: List<Uri>,
+    enabled: Boolean,
+    uploading: Boolean,
+    onAdd: () -> Unit,
+    onRemove: (Uri) -> Unit,
+) {
+    Text(title, fontWeight = FontWeight.SemiBold)
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        uris.forEach { uri ->
+            Box(Modifier.size(96.dp).clip(RoundedCornerShape(12.dp))) {
+                SkeletonAsyncImage(uri, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                Box(
+                    Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(4.dp)
+                        .size(26.dp)
+                        .clip(androidx.compose.foundation.shape.CircleShape)
+                        .background(Color.Black.copy(alpha = 0.55f))
+                        .clickable(enabled = enabled) { onRemove(uri) },
+                    contentAlignment = Alignment.Center,
+                ) { Icon(painterResource(R.drawable.ic_close), "Bỏ ảnh", tint = Color.White, modifier = Modifier.size(16.dp)) }
+            }
+        }
+        if (uris.size < SuggestionViewModel.MAX_PHOTOS) {
+            Box(
+                Modifier
+                    .size(96.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(12.dp))
+                    .clickable(enabled = enabled) { onAdd() },
+                contentAlignment = Alignment.Center,
+            ) {
+                if (uploading) CircularProgressIndicator(Modifier.size(28.dp))
+                else Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Icon(painterResource(R.drawable.ic_add), null)
+                    Text("Thêm", style = MaterialTheme.typography.labelSmall)
+                }
             }
         }
     }

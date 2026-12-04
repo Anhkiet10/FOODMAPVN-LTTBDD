@@ -200,8 +200,13 @@ fun PlaceDetailScreen(
                 }
             }
             item {
-                FoodImage(
-                    imageUrl = place.imageUrl,
+                // Chỉ ảnh quán (places.photos), vuốt ngang khi có nhiều ảnh; ảnh món nằm ở mục "Món của quán"
+                val gallery = remember(place) {
+                    place.photos.ifEmpty { listOfNotNull(place.imageUrl) }.distinct()
+                        .map { com.example.foodmapvn.ui.components.PagerPhoto(it) }
+                }
+                com.example.foodmapvn.ui.components.PhotoPager(
+                    photos = gallery,
                     fallbackArt = FoodArtType.BUN_BO,
                     modifier = Modifier
                         .fillMaxWidth()

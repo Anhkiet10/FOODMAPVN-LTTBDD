@@ -55,6 +55,8 @@ data class SuggestionUiState(
     val photoUri: Uri? = null,
     /** Tối đa [MAX_PHOTOS] ảnh quán. */
     val photoUris: List<Uri> = emptyList(),
+    /** Ảnh món chính, tách riêng với ảnh quán (tối đa [MAX_PHOTOS], ít nhất 1). */
+    val dishPhotoUris: List<Uri> = emptyList(),
     /** Loại món (icon ghim trên bản đồ). */
     val category: com.example.foodmapvn.data.model.FoodCategory? = null,
     /** Đang tải ảnh thứ mấy / tổng số (để hiện "Đang tải ảnh 2/5"). */
@@ -179,6 +181,14 @@ class SuggestionViewModel(
         )
     }
     fun removePhoto(uri: Uri) = _state.update { it.copy(photoUris = it.photoUris - uri) }
+    fun addDishPhotos(uris: List<Uri>) = _state.update { st ->
+        val all = (st.dishPhotoUris + uris).distinct()
+        st.copy(
+            dishPhotoUris = all.take(MAX_PHOTOS),
+            message = if (all.size > MAX_PHOTOS) "Ảnh món chỉ được tối đa $MAX_PHOTOS ảnh" else st.message,
+        )
+    }
+    fun removeDishPhoto(uri: Uri) = _state.update { it.copy(dishPhotoUris = it.dishPhotoUris - uri) }
     fun setCategory(c: com.example.foodmapvn.data.model.FoodCategory) = _state.update { it.copy(category = c) }
     fun clearMessage() = _state.update { it.copy(message = null) }
 
@@ -191,6 +201,7 @@ class SuggestionViewModel(
             s.dishText.isBlank() -> "Nhập món chính"
             s.category == null -> "Chọn loại món (icon trên bản đồ)"
             s.photoUris.isEmpty() && s.photoUri == null -> "Tải lên ít nhất 1 ảnh quán"
+            s.dishPhotoUris.isEmpty() -> "Tải lên ít nhất 1 ảnh món chính"
             s.dishText.trim().length < 2 -> "Tên món cần ít nhất 2 ký tự"
             s.openTime.isNotBlank() != s.closeTime.isNotBlank() -> "Chọn đủ giờ mở và giờ đóng cửa"
             else -> null
@@ -202,18 +213,23 @@ class SuggestionViewModel(
 
         viewModelScope.launch {
             _state.update { it.copy(submitting = true, message = null) }
-            // Tải lần lượt từng ảnh (tối đa 5); lỗi ảnh nào thì dừng và báo ảnh đó
+            // Tải lần lượt từng ảnh: ảnh quán rồi ảnh món chính (mỗi loại tối đa 5); lỗi ảnh nào thì dừng và báo ảnh đó
             val photoUrls = mutableListOf<String>()
+            val dishPhotoUrls = mutableListOf<String>()
             val uris = s.photoUris.ifEmpty { listOfNotNull(s.photoUri) }.take(MAX_PHOTOS)
-            if (uris.isNotEmpty()) _state.update { it.copy(uploading = true) }
-            for ((i, uri) in uris.withIndex()) {
-                _state.update { it.copy(uploadProgress = "${i + 1}/${uris.size}") }
+            val dishUris = s.dishPhotoUris.take(MAX_PHOTOS)
+            val all = uris.map { it to photoUrls } + dishUris.map { it to dishPhotoUrls }
+            if (all.isNotEmpty()) _state.update { it.copy(uploading = true) }
+            for ((i, pair) in all.withIndex()) {
+                val (uri, target) = pair
+                _state.update { it.copy(uploadProgress = "${i + 1}/${all.size}") }
                 val up = uploader.upload(uri)
                 up.onFailure { e ->
-                    _state.update { it.copy(submitting = false, uploading = false, uploadProgress = null, message = "Lỗi ảnh ${i + 1}: ${e.message}") }
+                    val which = if (target === photoUrls) "ảnh quán ${i + 1}" else "ảnh món ${i + 1 - uris.size}"
+                    _state.update { it.copy(submitting = false, uploading = false, uploadProgress = null, message = "Lỗi $which: ${e.message}") }
                     return@launch
                 }
-                up.getOrNull()?.let(photoUrls::add)
+                up.getOrNull()?.let(target::add)
             }
             _state.update { it.copy(uploading = false, uploadProgress = null) }
             val photoUrl = photoUrls.firstOrNull()
@@ -230,6 +246,7 @@ class SuggestionViewModel(
                 openHours = if (s.openTime.isNotBlank() && s.closeTime.isNotBlank()) "${s.openTime} - ${s.closeTime}" else null,
                 photoUrl = photoUrl,
                 photos = photoUrls,
+                dishPhotos = dishPhotoUrls,
                 category = s.category?.value,
                 description = s.description.ifBlank { null },
             )

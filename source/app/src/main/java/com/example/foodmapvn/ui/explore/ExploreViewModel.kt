@@ -61,6 +61,7 @@ class ExploreViewModel(
                 passing.isNotEmpty() -> DishPlaceSorter.sort(passing, dish.id, me, now, PlaceSort.TRUST).map { dp ->
                     val p = dp.place
                     val menu = p.menuByDish[dish.id]
+                    val photosHere = DishPhotos.allAtPlace(menu?.photos.orEmpty(), listOfNotNull(dish.imageUrl), dish.createdBy, p.ownerId)
                     dish.copy(
                         name = menu?.name ?: dish.name,
                         placeId = p.id,
@@ -69,12 +70,14 @@ class ExploreViewModel(
                         nearestDistance = dp.distanceMeters?.let { GeoUtils.formatDistance(it) } ?: "",
                         // Ảnh món của chính quán này (không lấy ảnh quán, không lấy ảnh quán khác)
                         imageUrl = DishPhotos.atPlace(p.dishPhotoByDish[dish.id], dish.imageUrl, dish.createdBy, p.ownerId),
-                        photoCount = DishPhotos.allAtPlace(menu?.photos.orEmpty(), listOfNotNull(dish.imageUrl), dish.createdBy, p.ownerId).size.coerceAtLeast(1),
+                        photoCount = photosHere.size.coerceAtLeast(1),
+                        // Tất cả ảnh món của chính quán này -> thẻ vuốt ngang được
+                        photos = photosHere,
                         verifiedPlaceCount = if (p.isVerified) 1 else 0,
                     ) to dp.distanceMeters
                 }
                 // Đặc sản chưa có quán: chỉ tên, không ảnh
-                advanced.isEmpty -> listOf(dish.copy(imageUrl = null, photoCount = 1) to (null as Double?))
+                advanced.isEmpty -> listOf(dish.copy(imageUrl = null, photoCount = 1, photos = emptyList()) to (null as Double?))
                 else -> emptyList()
             }
         }

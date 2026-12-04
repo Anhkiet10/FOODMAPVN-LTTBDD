@@ -582,6 +582,37 @@ class FirestoreAdminRepository(
         )
     }
 
+    /**
+     * Admin vừa sửa / xoá quán -> báo chủ quán ngay (ghi riêng, sau khi thao tác chính đã thành công).
+     * Bỏ qua khi quán không có chủ hoặc chính Admin là chủ quán. Lỗi gửi thông báo không làm hỏng thao tác chính.
+     */
+    private suspend fun notifyOwnerChanged(place: DocumentSnapshot?, type: String, title: String, body: String) {
+        val owner = place?.takeIf { it.exists() }?.getString("suggestedBy")?.takeIf { it.isNotBlank() } ?: return
+        if (owner == auth.currentUser?.uid) return
+        runCatching {
+            db.batch().also { notifyOwner(it, place, type, title, body) }.commit().awaitTask()
+        }
+    }
+
+    /** Mô tả các trường thông tin quán Admin đã đổi, vd. "tên quán, giờ mở cửa". */
+    private fun changedInfoFields(old: DocumentSnapshot?, info: AdminPlaceInfo): String {
+        old ?: return "thông tin quán"
+        val changed = buildList {
+            if ((old.getString("name") ?: "").trim() != info.name.trim()) add("tên quán")
+            if ((old.getString("address") ?: "").trim() != info.address.trim()) add("địa chỉ")
+            if ((old.getString("openTime") ?: "") != (info.openTime?.trim() ?: "") ||
+                (old.getString("closeTime") ?: "") != (info.closeTime?.trim() ?: "")
+            ) add("giờ mở cửa")
+            info.location?.let { l ->
+                val g = old.getGeoPoint("location")
+                if (g == null || com.example.foodmapvn.domain.GeoUtils.distanceMeters(g.latitude, g.longitude, l.latitude, l.longitude) > 1.0) add("vị trí trên bản đồ")
+            }
+            info.category?.let { if (it != old.getString("category")) add("loại món") }
+            info.description?.let { if (it.trim() != (old.getString("description") ?: "").trim()) add("mô tả") }
+        }
+        return changed.joinToString(", ").ifEmpty { "thông tin quán" }
+    }
+
     // ---------- Kháng cáo của chủ quán ----------
     override fun getAppeals(status: AppealStatus): Flow<List<PlaceAppeal>> =
         db.collection(FirestorePaths.APPEALS).whereEqualTo("status", status.code).asFlow("kháng cáo")
@@ -649,11 +680,14 @@ class FirestoreAdminRepository(
         require(info.name.isNotBlank()) { "Cần nhập tên quán" }
         require(info.address.isNotBlank()) { "Cần nhập địa chỉ" }
         checkLocation(placeId, info.location)
+        val old = doc(FirestorePaths.PLACES, placeId)
+        val fields = changedInfoFields(old, info)
         db.batch().also {
             it.update(db.collection(FirestorePaths.PLACES).document(placeId), placeInfoData(info))
             penalize(it, placeId)
             closeReport(it, report, "resolved", "Đã sửa thông tin quán")
         }.commit().awaitTask()
+        notifyOwnerChanged(old, "PLACE_UPDATED", "Admin đã sửa thông tin quán", "Sửa theo báo cáo của người dùng: $fields. Kiểm tra lại trong \"Quán của tôi\".")
     }
 
     // ---------- UC-18 Đặc sản & vùng ----------
@@ -759,6 +793,7 @@ class FirestoreAdminRepository(
             mapOf("priceWarning" to false, "priceWarningClearedAt" to FieldValue.serverTimestamp()),
         ).awaitTask()
         runCatching { recalculatePlace(placeId) }
+        notifyOwnerChanged(doc(FirestorePaths.PLACES, placeId), "PLACE_UPDATED", "Admin đã gỡ cảnh báo giá", "Quán không còn nhãn cảnh báo giá cao.")
     }
 
     // ---------- Check-in ----------
@@ -864,7 +899,10 @@ class FirestoreAdminRepository(
 
     /** Xoá hẳn quán (Rules: chỉ Admin). Đánh giá / check-in cũ vẫn còn nhưng không còn hiện ở đâu. */
     override suspend fun deletePlace(placeId: String, regionId: String): Result<Unit> = attempt {
+        // Đọc quán trước khi xoá để còn biết chủ quán và tên quán
+        val old = doc(FirestorePaths.PLACES, placeId)
         db.collection(FirestorePaths.PLACES).document(placeId).delete().awaitTask()
+        notifyOwnerChanged(old, "PLACE_DELETED", "Quán đã bị xoá", "Admin đã xoá quán khỏi FoodMapVN. Liên hệ quản trị viên nếu bạn cần biết thêm lý do.")
         runCatching {
             db.collection(FirestorePaths.REGIONS).document(regionId).update("placeCount", FieldValue.increment(-1)).awaitTask()
         }
@@ -978,6 +1016,7 @@ class FirestoreAdminRepository(
         val items = currentMenu(placeId)
         require(items.any { it.dishId == item.dishId }) { "Quán không còn món này" }
         writeMenu(placeId, items.map { if (it.dishId == item.dishId) item else it })
+        notifyOwnerChanged(doc(FirestorePaths.PLACES, placeId), "PLACE_UPDATED", "Admin đã sửa món của quán", "Món \"${item.name.trim()}\" vừa được Admin chỉnh sửa (tên, giá, ảnh hoặc mô tả).")
     }
 
     override suspend fun addMenuItem(placeId: String, regionId: String, specialtyName: String, item: AdminMenuItem): Result<Unit> = attempt {
@@ -997,12 +1036,15 @@ class FirestoreAdminRepository(
         val items = currentMenu(placeId)
         require(items.none { it.dishId == dishId }) { "Quán đã có món \"$spec\"" }
         writeMenu(placeId, items + item.copy(dishId = dishId, specialtyName = existing?.getString("name") ?: spec, name = item.name.ifBlank { spec }))
+        notifyOwnerChanged(doc(FirestorePaths.PLACES, placeId), "PLACE_UPDATED", "Admin đã thêm món cho quán", "Món \"${item.name.ifBlank { spec }.trim()}\" vừa được thêm vào thực đơn của quán.")
     }
 
     override suspend fun removeMenuItem(placeId: String, dishId: String): Result<Unit> = attempt {
         val items = currentMenu(placeId)
         require(items.size > 1) { "Quán cần ít nhất 1 món" }
+        val removed = items.firstOrNull { it.dishId == dishId }
         writeMenu(placeId, items.filter { it.dishId != dishId })
+        notifyOwnerChanged(doc(FirestorePaths.PLACES, placeId), "PLACE_UPDATED", "Admin đã bỏ món khỏi quán", "Món \"${removed?.name ?: "đã chọn"}\" đã bị Admin bỏ khỏi thực đơn của quán.")
     }
 
     override fun getPlaceReviews(placeId: String): Flow<List<AdminReview>> =
@@ -1029,19 +1071,24 @@ class FirestoreAdminRepository(
         val current = (doc(FirestorePaths.PLACES, placeId)?.get("photos") as? List<*>).orEmpty()
         require(current.size < 5) { "Quán đã đủ 5 ảnh – xoá bớt ảnh trước" }
         db.collection(FirestorePaths.PLACES).document(placeId).update("photos", FieldValue.arrayUnion(url)).awaitTask()
+        notifyOwnerChanged(doc(FirestorePaths.PLACES, placeId), "PLACE_UPDATED", "Admin đã thêm ảnh quán", "Quán có thêm 1 ảnh do Admin tải lên.")
     }
 
     override suspend fun removePlacePhoto(placeId: String, url: String): Result<Unit> = attempt {
         val current = (doc(FirestorePaths.PLACES, placeId)?.get("photos") as? List<*>).orEmpty()
         require(current.size > 1) { "Quán cần ít nhất 1 ảnh – thêm ảnh khác trước khi xoá ảnh này" }
         db.collection(FirestorePaths.PLACES).document(placeId).update("photos", FieldValue.arrayRemove(url)).awaitTask()
+        notifyOwnerChanged(doc(FirestorePaths.PLACES, placeId), "PLACE_UPDATED", "Admin đã xoá ảnh quán", "1 ảnh của quán đã bị Admin gỡ (ảnh không phù hợp hoặc sai quán).")
     }
 
     override suspend fun updatePlaceInfo(placeId: String, info: AdminPlaceInfo): Result<Unit> = attempt {
         require(info.name.isNotBlank()) { "Cần nhập tên quán" }
         require(info.address.isNotBlank()) { "Cần nhập địa chỉ" }
         checkLocation(placeId, info.location)
+        val old = doc(FirestorePaths.PLACES, placeId)
+        val fields = changedInfoFields(old, info)
         db.collection(FirestorePaths.PLACES).document(placeId).update(placeInfoData(info)).awaitTask()
+        notifyOwnerChanged(old, "PLACE_UPDATED", "Admin đã sửa thông tin quán", "Đã thay đổi: $fields. Kiểm tra lại trong \"Quán của tôi\".")
     }
 
     // ---------- Tạo quán mới ----------

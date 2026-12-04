@@ -143,6 +143,7 @@ service cloud.firestore {
       return oneOf(d, 'type', ['SUGGESTION_APPROVED', 'SUGGESTION_REJECTED', 'BADGE', 'HELPFUL', 'PRICE_WARNING',
                               'DISH_APPROVED', 'DISH_REJECTED',
                               'PLACE_SUSPENDED', 'PLACE_CLOSED', 'PLACE_WARNED', 'PLACE_REOPENED', 'APPEAL_REJECTED',
+                              'PLACE_UPDATED', 'PLACE_DELETED',
                               'BUSINESS_APPROVED', 'BUSINESS_REJECTED', 'BUSINESS_REVOKED'])
         && reqStr(d, 'title') && reqBool(d, 'read') && reqTime(d, 'createdAt')
         && optStr(d, 'body') && optStr(d, 'refId');

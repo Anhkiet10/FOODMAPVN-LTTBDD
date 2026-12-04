@@ -58,6 +58,8 @@ enum class NotificationType {
     DISH_APPROVED, DISH_REJECTED,
     /** Gửi chủ quán: quán bị tạm ngưng / đóng cửa / cảnh cáo, được mở lại, kháng cáo bị từ chối. */
     PLACE_SUSPENDED, PLACE_CLOSED, PLACE_WARNED, PLACE_REOPENED, APPEAL_REJECTED,
+    /** Gửi chủ quán: Admin sửa thông tin / món / ảnh của quán, hoặc xoá quán. */
+    PLACE_UPDATED, PLACE_DELETED,
     /** Hồ sơ doanh nghiệp được xác minh / bị từ chối / bị thu hồi xác minh / bị xoá. */
     BUSINESS_APPROVED, BUSINESS_REJECTED, BUSINESS_REVOKED;
 

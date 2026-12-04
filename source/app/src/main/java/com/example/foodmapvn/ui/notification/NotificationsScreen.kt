@@ -98,6 +98,9 @@ fun NotificationsRoute(
                             n.type == NotificationType.PRICE_WARNING && !n.refId.isNullOrBlank() -> onPlaceClick(n.refId)
                             n.type == NotificationType.DISH_APPROVED && !n.refId.isNullOrBlank() -> onPlaceClick(n.refId)
                             n.type == NotificationType.PLACE_REOPENED && !n.refId.isNullOrBlank() -> onPlaceClick(n.refId)
+                            // Admin sửa thông tin / món / ảnh -> mở quán xem thay đổi; quán bị xoá -> "Quán của tôi"
+                            n.type == NotificationType.PLACE_UPDATED && !n.refId.isNullOrBlank() -> onPlaceClick(n.refId)
+                            n.type == NotificationType.PLACE_DELETED -> onMyPlacesClick()
                             // Quán bị tạm ngưng / đóng / cảnh cáo, kháng cáo bị từ chối -> "Quán của tôi" để xem lý do và kháng cáo
                             n.type in setOf(
                                 NotificationType.PLACE_SUSPENDED, NotificationType.PLACE_CLOSED,
@@ -146,6 +149,8 @@ private fun NotificationType.icon(): Int = when (this) {
     NotificationType.PLACE_SUSPENDED, NotificationType.PLACE_CLOSED, NotificationType.PLACE_WARNED -> R.drawable.ic_flag
     NotificationType.PLACE_REOPENED -> R.drawable.ic_check
     NotificationType.APPEAL_REJECTED -> R.drawable.ic_close
+    NotificationType.PLACE_UPDATED -> R.drawable.ic_store
+    NotificationType.PLACE_DELETED -> R.drawable.ic_close
     NotificationType.BUSINESS_APPROVED -> R.drawable.ic_verified
     NotificationType.BUSINESS_REJECTED, NotificationType.BUSINESS_REVOKED -> R.drawable.ic_close
 }
@@ -154,7 +159,8 @@ private fun NotificationType.tint(): Color = when (this) {
     NotificationType.SUGGESTION_APPROVED, NotificationType.BADGE, NotificationType.DISH_APPROVED, NotificationType.PLACE_REOPENED -> SuccessGreen
     NotificationType.SUGGESTION_REJECTED, NotificationType.PRICE_WARNING, NotificationType.DISH_REJECTED,
     NotificationType.PLACE_SUSPENDED, NotificationType.PLACE_CLOSED, NotificationType.APPEAL_REJECTED -> BrickRed
-    NotificationType.PLACE_WARNED -> Amber
+    NotificationType.PLACE_WARNED, NotificationType.PLACE_UPDATED -> Amber
+    NotificationType.PLACE_DELETED -> BrickRed
     NotificationType.BUSINESS_APPROVED -> SuccessGreen
     NotificationType.BUSINESS_REJECTED, NotificationType.BUSINESS_REVOKED -> BrickRed
     NotificationType.HELPFUL -> Amber

@@ -1,5 +1,6 @@
 package com.example.foodmapvn.ui.map
 
+import com.example.foodmapvn.ui.components.SkeletonAsyncImage
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.PaddingValues
@@ -112,6 +113,15 @@ fun PlaceInfoCard(
                 IconButton(onClick = onClose) {
                     Icon(painterResource(R.drawable.ic_close), contentDescription = "Đóng", tint = InkSecondary, modifier = Modifier.size(18.dp))
                 }
+            }
+            // Ảnh quán (nếu có) để người dùng nhận ra quán trước khi mở chi tiết
+            p.imageUrl?.let { url ->
+                Spacer(Modifier.size(8.dp))
+                SkeletonAsyncImage(
+                    model = url, contentDescription = p.name,
+                    contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                    modifier = Modifier.padding(end = 8.dp).fillMaxWidth().height(120.dp).clip(RoundedCornerShape(16.dp)),
+                )
             }
             Spacer(Modifier.size(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {

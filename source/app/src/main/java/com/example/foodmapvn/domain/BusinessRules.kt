@@ -27,6 +27,8 @@ data class BusinessRules(
     val localReviewWeight: Double = 1.5,
     /** BR-11: bán kính (m) cảnh báo trùng khi đề xuất quán. */
     val duplicatePlaceRadiusMeters: Double = 15.0,
+    /** Hai quán không được đặt trùng vị trí: phải cách nhau ít nhất bấy nhiêu mét (chặn hẳn, không chỉ cảnh báo). */
+    val minPlaceDistanceMeters: Double = 2.0,
     /** BR-13: số báo cáo từ người khác nhau để tạm ẩn nội dung. */
     val reportHideThreshold: Int = 3,
 )

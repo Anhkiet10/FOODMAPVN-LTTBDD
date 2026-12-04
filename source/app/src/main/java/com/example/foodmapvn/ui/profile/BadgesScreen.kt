@@ -1,5 +1,7 @@
 package com.example.foodmapvn.ui.profile
 
+import com.example.foodmapvn.ui.components.skeletonItems
+import com.example.foodmapvn.ui.components.SkeletonListItem
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -222,12 +224,14 @@ fun BadgesScreen(
             }
         }
         if (isLoading) {
-            item { Text("Đang tải check-in của bạn…", color = InkSecondary, modifier = Modifier.padding(16.dp)) }
+            skeletonItems(count = 6, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                SkeletonListItem(thumbnailSize = 44.dp, circleThumbnail = true, lines = 3)
+            }
         }
         if (!isLoading && shown.isEmpty()) {
             item { Text("Không có vùng nào ở mục này.", color = InkSecondary, modifier = Modifier.padding(16.dp)) }
         }
-        items(shown, key = { it.province.id }) { item ->
+        items(if (isLoading) emptyList() else shown, key = { it.province.id }) { item ->
             BadgeRow(
                 item = item,
                 rules = rules,

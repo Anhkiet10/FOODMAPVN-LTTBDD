@@ -1,5 +1,6 @@
 package com.example.foodmapvn.ui.place
 
+import kotlinx.coroutines.flow.map
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.createSavedStateHandle
@@ -22,7 +23,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 /** Một món đặc sản quán có bán, kèm giá thấp nhất trong menu quán (đồng; null = chưa có giá). */
-data class PlaceDish(val dish: Dish, val minPrice: Long?)
+data class PlaceDish(val dish: Dish, val minPrice: Long?, val photoUrl: String? = null)
 
 class PlaceDetailViewModel(
     private val placeId: String,
@@ -49,16 +50,30 @@ class PlaceDetailViewModel(
         val ids = place.dishIds.ifEmpty { place.dishes.map { it.id } }
         ids.distinct().mapNotNull { id ->
             val dish = regionDishes.firstOrNull { it.id == id } ?: place.dishes.firstOrNull { it.id == id }
-            dish?.let { PlaceDish(it, place.minPriceByDish[id]) }
+            dish?.let {
+                PlaceDish(
+                    // Tên món tại quán này (Admin / chủ quán đổi tên chỉ ở quán này)
+                    it.copy(name = place.menuByDish[id]?.name ?: it.name), place.minPriceByDish[id],
+                    com.example.foodmapvn.domain.DishPhotos.atPlace(place.dishPhotoByDish[id], it.imageUrl, it.createdBy, place.ownerId),
+                )
+            }
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
-    val reviews: StateFlow<List<ReviewItem>> = placeRepository.getPlaceReviews(placeId)
+    /** null = chưa tải xong (hiện skeleton). */
+    private val reviewsOrNull: StateFlow<List<ReviewItem>?> = placeRepository.getPlaceReviews(placeId)
+        .map<List<ReviewItem>, List<ReviewItem>?> { it }
         .stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5_000),
-            initialValue = emptyList(),
+            initialValue = null,
         )
+
+    val reviews: StateFlow<List<ReviewItem>> = reviewsOrNull.map { it.orEmpty() }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val reviewsLoading: StateFlow<Boolean> = reviewsOrNull.map { it == null }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), true)
 
     /** Thông báo ngắn sau khi Lưu / Bỏ lưu quán (giống Lưu món muốn ăn). */
     private val _message = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)

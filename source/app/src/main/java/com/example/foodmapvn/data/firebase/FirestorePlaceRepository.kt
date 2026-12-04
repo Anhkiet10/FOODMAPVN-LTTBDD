@@ -28,6 +28,8 @@ class FirestorePlaceRepository(
     private val auth: FirebaseAuth,
     private val checkInValidator: CheckInValidator = CheckInValidator(),
     private val trustScoreCalculator: TrustScoreCalculator = TrustScoreCalculator(),
+    private val priceWarningCalculator: com.example.foodmapvn.domain.PriceWarningCalculator =
+        com.example.foodmapvn.domain.PriceWarningCalculator(),
 ) : PlaceRepository {
 
     private fun userDoc(uid: String) = db.collection(FirestorePaths.USERS).document(uid)
@@ -68,6 +70,16 @@ class FirestorePlaceRepository(
                     minPriceByDish = minPrices,
                     isSaved = isSaved,
                     regionId = doc.getString("regionId") ?: "",
+                    status = doc.getString("status") ?: "active",
+                    description = doc.getString("description")?.takeIf { it.isNotBlank() },
+                    dishPhotoByDish = (doc.get("menu") as? List<*>).orEmpty().mapNotNull { it as? Map<*, *> }
+                        .mapNotNull { m ->
+                            val id = m["dishId"]?.toString() ?: return@mapNotNull null
+                            val photo = (m["photos"] as? List<*>)?.firstOrNull()?.toString() ?: return@mapNotNull null
+                            id to photo
+                        }.toMap(),
+                    ownerId = doc.getString("suggestedBy"),
+                    menuByDish = com.example.foodmapvn.data.firebase.mapper.parseMenu(doc.get("menu")),
                 )
             }
         }
@@ -319,15 +331,27 @@ class FirestorePlaceRepository(
      *   Uy tín = 100 × (0,5 × sao + 0,3 × check-in 90 ngày / 20 + 0,2 × giá hợp lý) − 5 × vi phạm
      * Gọi sau mỗi lần check-in hợp lệ và mỗi lần gửi đánh giá.
      */
-    private suspend fun recalculateTrust(placeId: String) {
+    internal suspend fun recalculateTrust(placeId: String) {
         val placeRef = db.collection(FirestorePaths.PLACES).document(placeId)
         val place = placeRef.get().awaitTask()
         if (!place.exists()) return
 
-        val reviews = db.collection(FirestorePaths.REVIEWS).whereEqualTo("placeId", placeId).get().awaitTask()
+        val reviewDocs = db.collection(FirestorePaths.REVIEWS).whereEqualTo("placeId", placeId).get().awaitTask()
             .documents
             .filter { (it.getString("status") ?: "visible") == "visible" }
+        val reviews = reviewDocs
             .map { ReviewInput(stars = it.getLong("stars")?.toInt() ?: 5, isLocal = it.getBoolean("isLocal") ?: false) }
+
+        // BR-07: giá người dùng trả (đánh giá + check-in) trong 90 ngày so với mặt bằng giá món chính.
+        // Admin "Gỡ cảnh báo" -> chỉ tính giá gửi sau thời điểm gỡ (priceWarningClearedAt).
+        val priceSince = maxOf(
+            System.currentTimeMillis() - 90L * 24 * 60 * 60 * 1000,
+            place.getTimestamp("priceWarningClearedAt")?.toDate()?.time ?: 0L,
+        )
+        val mainDish = (place.get("dishIds") as? List<*>)?.firstOrNull()?.toString()
+        val bandHigh = mainDish?.let {
+            runCatching { db.collection(FirestorePaths.DISHES).document(it).get().awaitTask().getLong("priceP75") }.getOrNull()
+        }
 
         val since = System.currentTimeMillis() - 90L * 24 * 60 * 60 * 1000
         val checkIns = db.collection(FirestorePaths.CHECKINS).whereEqualTo("placeId", placeId).get().awaitTask()
@@ -336,16 +360,23 @@ class FirestorePlaceRepository(
         val recent = checkIns.count { (it.getTimestamp("createdAt")?.toDate()?.time ?: System.currentTimeMillis()) >= since }
         val users = checkIns.mapNotNull { it.getString("userId") }.distinct().size
 
+        fun createdAfter(d: com.google.firebase.firestore.DocumentSnapshot, since: Long) =
+            (d.getTimestamp("createdAt")?.toDate()?.time ?: System.currentTimeMillis()) >= since
+        val prices = (reviewDocs + checkIns).filter { createdAfter(it, priceSince) }.mapNotNull { it.getLong("price") }.filter { it > 0 }
+        val priceWarning = priceWarningCalculator.isWarning(prices, bandHigh)
+
         val score = trustScoreCalculator.calculate(
             reviews = reviews,
             validCheckIns90Days = recent,
-            hasPriceWarning = place.getBoolean("priceWarning") ?: false,
-            confirmedViolations = 0, // chưa có bước Admin xác nhận vi phạm
+            hasPriceWarning = priceWarning,
+            confirmedViolations = (place.getLong("violations") ?: 0L).toInt(), // Admin xác nhận báo cáo quán (FirestoreAdminRepository)
         )
         placeRef.update(
             mapOf(
                 "trustScore" to score,
                 "isVerified" to trustScoreCalculator.isVerified(checkIns.size, users),
+                "priceWarning" to priceWarning,
+                "checkInCount" to checkIns.size,
             )
         ).awaitTask()
     }

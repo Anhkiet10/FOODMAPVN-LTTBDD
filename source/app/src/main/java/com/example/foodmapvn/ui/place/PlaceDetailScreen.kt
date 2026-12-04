@@ -1,5 +1,9 @@
 package com.example.foodmapvn.ui.place
 
+import com.example.foodmapvn.ui.components.skeletonItems
+import com.example.foodmapvn.ui.components.SkeletonListItem
+import com.example.foodmapvn.ui.components.SkeletonDetail
+import com.example.foodmapvn.ui.components.SkeletonAsyncImage
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.background
@@ -71,12 +75,15 @@ fun PlaceDetailRoute(
     onAllReviewsClick: (String) -> Unit,
     onDirectionsClick: (PlaceDetail) -> Unit = {},
     modifier: Modifier = Modifier,
+    /** Cờ "Báo cáo quán" (sai thông tin, đã đóng cửa...) -> màn Báo cáo. */
+    onReportClick: (placeId: String) -> Unit = {},
     /** Bấm một món trong "Món của quán" -> Chi tiết đặc sản. */
     onDishClick: (dishId: String) -> Unit = {},
     viewModel: PlaceDetailViewModel = viewModel(factory = PlaceDetailViewModel.Factory),
 ) {
     val place by viewModel.placeDetail.collectAsStateWithLifecycle()
     val reviews by viewModel.reviews.collectAsStateWithLifecycle()
+    val reviewsLoading by viewModel.reviewsLoading.collectAsStateWithLifecycle()
     val dishes by viewModel.dishes.collectAsStateWithLifecycle()
     val message by viewModel.message.collectAsStateWithLifecycle()
     val loginGate = LocalLoginGate.current
@@ -84,6 +91,7 @@ fun PlaceDetailRoute(
     PlaceDetailScreen(
         place = place,
         reviews = reviews,
+        reviewsLoading = reviewsLoading,
         onBack = onBack,
         // Lưu quán cần tài khoản: khách được đưa sang Đăng nhập
         onToggleSave = { loginGate.requireLogin { viewModel.toggleSavePlace() } },
@@ -93,6 +101,7 @@ fun PlaceDetailRoute(
         onWriteReviewClick = { onWriteReviewClick(place?.id ?: "") },
         onAllReviewsClick = { onAllReviewsClick(place?.id ?: "") },
         onDirectionsClick = { place?.let(onDirectionsClick) },
+        onReportClick = { place?.id?.let { id -> loginGate.requireLogin { onReportClick(id) } } },
         dishes = dishes,
         onDishClick = onDishClick,
         modifier = modifier,
@@ -111,10 +120,13 @@ fun PlaceDetailScreen(
     onAllReviewsClick: () -> Unit,
     onDirectionsClick: () -> Unit = {},
     modifier: Modifier = Modifier,
+    onReportClick: () -> Unit = {},
     dishes: List<PlaceDish> = emptyList(),
     onDishClick: (String) -> Unit = {},
     message: String? = null,
     onMessageShown: () -> Unit = {},
+    /** Đang tải đánh giá: hiện khung skeleton ở mục Đánh giá. */
+    reviewsLoading: Boolean = false,
 ) {
     val context = LocalContext.current
     val snackbar = remember { SnackbarHostState() }
@@ -136,6 +148,13 @@ fun PlaceDetailScreen(
                 },
                 actions = {
                     if (place != null) {
+                        IconButton(onClick = onReportClick) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_flag),
+                                contentDescription = "Báo cáo quán",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                         IconButton(onClick = onToggleSave) {
                             Icon(
                                 painter = painterResource(R.drawable.ic_bookmark),
@@ -152,21 +171,42 @@ fun PlaceDetailScreen(
         modifier = modifier,
     ) { innerPadding ->
         if (place == null) {
-            Box(Modifier.fillMaxSize().padding(innerPadding), contentAlignment = Alignment.Center) {
-                Text("Đang tải thông tin quán...")
-            }
+            SkeletonDetail(Modifier.padding(innerPadding), heroHeight = 200.dp)
             return@Scaffold
         }
 
+        val isActive = place.status == "active"
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding),
             contentPadding = PaddingValues(16.dp),
         ) {
+            // Quán bị Admin tạm ngưng / đánh dấu đóng cửa: vẫn xem được (vd. mở từ mục Đã lưu) nhưng báo rõ
+            if (!isActive) {
+                item {
+                    Text(
+                        if (place.status == "closed") "Quán đã đóng cửa – không check-in hay đánh giá được nữa."
+                        else "Quán đang tạm ngưng hiển thị theo quyết định của quản trị viên.",
+                        color = BrickRed,
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 12.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(com.example.foodmapvn.ui.theme.BrickRedSoft)
+                            .padding(12.dp),
+                    )
+                }
+            }
             item {
-                FoodImage(
-                    imageUrl = place.imageUrl,
+                // Chỉ ảnh quán (places.photos), vuốt ngang khi có nhiều ảnh; ảnh món nằm ở mục "Món của quán"
+                val gallery = remember(place) {
+                    place.photos.ifEmpty { listOfNotNull(place.imageUrl) }.distinct()
+                        .map { com.example.foodmapvn.ui.components.PagerPhoto(it) }
+                }
+                com.example.foodmapvn.ui.components.PhotoPager(
+                    photos = gallery,
                     fallbackArt = FoodArtType.BUN_BO,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -225,6 +265,11 @@ fun PlaceDetailScreen(
                     InfoTag(R.drawable.ic_check, "${place.checkInCount} check-in")
                 }
                 Spacer(Modifier.height(12.dp))
+                // Mô tả quán (chủ quán / Admin viết) – giống phần mô tả ở Chi tiết đặc sản
+                place.description?.let {
+                    Text(it, style = MaterialTheme.typography.bodyLarge)
+                    Spacer(Modifier.height(12.dp))
+                }
 
                 if (place.hasPriceWarning) {
                     Box(
@@ -275,6 +320,7 @@ fun PlaceDetailScreen(
 
                     Button(
                         onClick = onCheckInClick,
+                        enabled = isActive,
                         colors = ButtonDefaults.buttonColors(containerColor = SuccessGreen),
                         modifier = Modifier.weight(1f),
                         contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp),
@@ -291,6 +337,7 @@ fun PlaceDetailScreen(
 
                     Button(
                         onClick = onWriteReviewClick,
+                        enabled = isActive,
                         colors = ButtonDefaults.buttonColors(containerColor = BrickRed),
                         modifier = Modifier.weight(1f),
                         contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp),
@@ -343,7 +390,11 @@ fun PlaceDetailScreen(
                 Spacer(Modifier.height(12.dp))
             }
 
-            if (reviews.isEmpty()) {
+            if (reviewsLoading) {
+                skeletonItems(count = 2, modifier = Modifier.padding(vertical = 8.dp)) {
+                    SkeletonListItem(thumbnailSize = 36.dp, circleThumbnail = true, lines = 3)
+                }
+            } else if (reviews.isEmpty()) {
                 item {
                     Text(
                         "Chưa có đánh giá nào cho quán này. Hãy là người đầu tiên viết đánh giá!",
@@ -387,7 +438,7 @@ private fun PlaceDishRow(item: PlaceDish, onClick: () -> Unit) {
     Column(Modifier.fillMaxWidth().clickable(onClick = onClick)) {
         Row(Modifier.padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             FoodImage(
-                imageUrl = item.dish.imageUrl,
+                imageUrl = item.photoUrl,   // chỉ ảnh món của chính quán này (DishPhotos.atPlace)
                 fallbackArt = item.dish.art,
                 modifier = Modifier.size(48.dp).clip(RoundedCornerShape(10.dp)),
             )
@@ -482,7 +533,7 @@ fun ReviewCard(review: ReviewItem) {
                 Spacer(Modifier.height(8.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     review.photos.take(4).forEach { url ->
-                        coil3.compose.AsyncImage(
+                        SkeletonAsyncImage(
                             model = url,
                             contentDescription = "Ảnh đánh giá",
                             contentScale = androidx.compose.ui.layout.ContentScale.Crop,

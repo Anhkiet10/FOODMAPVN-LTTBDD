@@ -1,5 +1,6 @@
 package com.example.foodmapvn.ui.place
 
+import kotlinx.coroutines.flow.map
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.createSavedStateHandle
@@ -48,12 +49,20 @@ class PlaceReviewsViewModel(
             initialValue = null,
         )
 
-    val reviews: StateFlow<List<ReviewItem>> = placeRepository.getPlaceReviews(placeId)
+    /** null = chưa tải xong (hiện skeleton). */
+    private val reviewsOrNull: StateFlow<List<ReviewItem>?> = placeRepository.getPlaceReviews(placeId)
+        .map<List<ReviewItem>, List<ReviewItem>?> { it }
         .stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5_000),
-            initialValue = emptyList(),
+            initialValue = null,
         )
+
+    val reviews: StateFlow<List<ReviewItem>> = reviewsOrNull.map { it.orEmpty() }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val reviewsLoading: StateFlow<Boolean> = reviewsOrNull.map { it == null }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), true)
 
     private val _filter = MutableStateFlow(ReviewFilter.ALL)
     val filter: StateFlow<ReviewFilter> = _filter.asStateFlow()

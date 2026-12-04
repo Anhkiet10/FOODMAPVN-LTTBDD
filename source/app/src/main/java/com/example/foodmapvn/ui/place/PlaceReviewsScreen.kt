@@ -1,5 +1,9 @@
 package com.example.foodmapvn.ui.place
 
+import com.example.foodmapvn.ui.components.skeletonItems
+import com.example.foodmapvn.ui.components.SkeletonListItem
+import com.example.foodmapvn.ui.components.SkeletonLine
+import com.example.foodmapvn.ui.components.SkeletonAsyncImage
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -57,7 +61,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import coil3.compose.AsyncImage
 import com.example.foodmapvn.R
 import com.example.foodmapvn.data.model.PlaceDetail
 import com.example.foodmapvn.data.model.ReviewItem
@@ -86,6 +89,7 @@ fun PlaceReviewsRoute(
 ) {
     val place by viewModel.placeDetail.collectAsStateWithLifecycle()
     val reviews by viewModel.reviews.collectAsStateWithLifecycle()
+    val reviewsLoading by viewModel.reviewsLoading.collectAsStateWithLifecycle()
     val filter by viewModel.filter.collectAsStateWithLifecycle()
     val message by viewModel.message.collectAsStateWithLifecycle()
     val isReporting by viewModel.isReporting.collectAsStateWithLifecycle()
@@ -95,6 +99,7 @@ fun PlaceReviewsRoute(
     PlaceReviewsScreen(
         place = place,
         reviews = reviews,
+        isLoading = reviewsLoading,
         filter = filter,
         message = message,
         onFilterChange = viewModel::setFilter,
@@ -127,6 +132,8 @@ fun PlaceReviewsScreen(
     onFilterChange: (ReviewFilter) -> Unit = {},
     onReport: (ReviewItem) -> Unit = {},
     onMessageShown: () -> Unit = {},
+    /** Đang tải đánh giá: hiện khung skeleton. */
+    isLoading: Boolean = false,
 ) {
     val snackbar = remember { SnackbarHostState() }
     LaunchedEffect(message) {
@@ -149,6 +156,18 @@ fun PlaceReviewsScreen(
             contentPadding = PaddingValues(bottom = 24.dp),
         ) {
             item { Header(place?.name, onBack) }
+            if (isLoading) {
+                item {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        SkeletonLine(0.3f, 32.dp)
+                        repeat(5) { SkeletonLine(0.9f, 8.dp) }
+                    }
+                }
+                skeletonItems(count = 4, modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
+                    SkeletonListItem(thumbnailSize = 36.dp, circleThumbnail = true, lines = 3)
+                }
+                return@LazyColumn
+            }
             item { Summary(reviews) }
             item {
                 LazyRow(
@@ -300,7 +319,7 @@ private fun ReviewListCard(review: ReviewItem, onReport: () -> Unit) {
                 contentAlignment = Alignment.Center,
             ) {
                 if (!review.userAvatar.isNullOrBlank()) {
-                    AsyncImage(review.userAvatar, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.size(36.dp))
+                    SkeletonAsyncImage(review.userAvatar, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.size(36.dp))
                 } else {
                     Text(review.userName.take(1).uppercase(), color = BrickRed, fontWeight = FontWeight.Bold)
                 }
@@ -321,7 +340,7 @@ private fun ReviewListCard(review: ReviewItem, onReport: () -> Unit) {
         if (review.photos.isNotEmpty()) {
             LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 items(review.photos) { url ->
-                    AsyncImage(
+                    SkeletonAsyncImage(
                         model = url,
                         contentDescription = "Ảnh đánh giá",
                         contentScale = ContentScale.Crop,

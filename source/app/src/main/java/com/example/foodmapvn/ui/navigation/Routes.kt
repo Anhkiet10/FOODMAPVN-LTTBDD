@@ -56,6 +56,8 @@ object Routes {
     const val ARG_TARGET_ID = "targetId"
     const val SUGGESTION_NEW = "suggestion_new"
     const val SUGGESTION_MINE = "suggestion_mine"
+    /** Quán của tôi (chủ quán đã được xác minh). */
+    const val MY_PLACES = "my_places"
     const val REPORT = "report/{$ARG_TARGET_TYPE}/{$ARG_TARGET_ID}"
     const val NOTIFICATIONS = "notifications"
     const val ADMIN = "admin"

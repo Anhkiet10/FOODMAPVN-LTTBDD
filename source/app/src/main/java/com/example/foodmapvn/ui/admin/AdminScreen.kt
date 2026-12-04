@@ -474,7 +474,8 @@ private fun ChipPill(text: String, selected: Boolean, onClick: () -> Unit) {
             .clickable(onClick = onClick)
             .padding(horizontal = 18.dp, vertical = 9.dp),
     ) {
-        Text(text, fontSize = 15.sp, color = if (selected) Color.White else Ink, fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal)
+        // maxLines + softWrap = false: không bị xuống dòng khi máy dùng font hệ thống to/khác (vd. "Giữ nguyên")
+        Text(text, fontSize = 15.sp, color = if (selected) Color.White else Ink, fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal, maxLines = 1, softWrap = false)
     }
 }
 
@@ -822,7 +823,7 @@ private fun ReviewTab(
             if (segment == 4) {
                 item {
                     val dishTab by vm.dishReviewTab.collectAsStateWithLifecycle()
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(Modifier.horizontalScroll(androidx.compose.foundation.rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         DishReviewStatus.entries.forEach { st -> ChipPill(st.label, dishTab == st) { vm.selectDishReviewTab(st) } }
                     }
                 }
@@ -1434,7 +1435,7 @@ private fun AppealsList(vm: AdminViewModel, onPlaceClick: (String?) -> Unit) {
     var accepting by remember { mutableStateOf<PlaceAppeal?>(null) }
     LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.horizontalScroll(androidx.compose.foundation.rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 AppealStatus.entries.forEach { st -> ChipPill(st.label, appealTab == st) { vm.selectAppealTab(st) } }
             }
         }

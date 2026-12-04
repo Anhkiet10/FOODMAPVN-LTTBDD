@@ -16,6 +16,7 @@ import com.example.foodmapvn.data.repository.DishRepository
 import com.example.foodmapvn.data.repository.LocationRepository
 import com.example.foodmapvn.data.repository.SearchHistoryRepository
 import com.example.foodmapvn.di.appContainer
+import com.example.foodmapvn.domain.DishPhotos
 import com.example.foodmapvn.domain.ExploreFilter
 import com.example.foodmapvn.domain.GeoUtils
 import com.example.foodmapvn.domain.OpeningHours
@@ -45,6 +46,8 @@ data class SearchUiState(
     val dishes: List<Dish> = emptyList(),
     val places: List<PlaceResult> = emptyList(),
     val provinces: List<Province> = emptyList(),
+    /** Dữ liệu món / quán chưa tải xong: đang gõ thì hiện skeleton thay vì "Không tìm thấy". */
+    val isLoading: Boolean = false,
 ) {
     val isTyping: Boolean get() = query.isNotBlank()
     val hasResults: Boolean get() = dishes.isNotEmpty() || places.isNotEmpty() || provinces.isNotEmpty()
@@ -82,7 +85,8 @@ class SearchViewModel(
             query = q,
             areaName = (area ?: VietnamProvinces.DEFAULT).name,
             recent = recent,
-            dishes = if (q.isBlank()) emptyList() else dishes.filter { TextSearch.matches(q, it.name) },
+            // Món thật ở quán thật: mỗi quán bán món là một dòng (không hiện đặc sản chung)
+            dishes = if (q.isBlank()) emptyList() else dishAtPlaces(q, dishes, places, me),
             places = placeMatches.map { p ->
                 PlaceResult(
                     place = p,
@@ -96,11 +100,33 @@ class SearchViewModel(
     }
         // Lọc hàng trăm quán chạy ở luồng nền, không làm giật ô nhập / bàn phím
         .flowOn(Dispatchers.Default)
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SearchUiState())
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SearchUiState(isLoading = true))
 
     init {
         // Có quyền vị trí thì dùng để tính khoảng cách tới quán
         viewModelScope.launch { myLocation.value = locationRepository.currentLocation() }
+    }
+
+    /** Món khớp từ khoá (theo tên đặc sản hoặc tên món riêng của quán), mỗi quán một dòng, gần nhất trước. */
+    private fun dishAtPlaces(q: String, dishes: List<Dish>, places: List<PlaceSummary>, me: LatLng?): List<Dish> {
+        val byId = dishes.associateBy { it.id }
+        return places.flatMap { p ->
+            p.dishIds.distinct().mapNotNull { id ->
+                val dish = byId[id] ?: return@mapNotNull null
+                val menu = p.menuByDish[id]
+                val name = menu?.name ?: dish.name
+                if (!TextSearch.matches(q, name, dish.name)) return@mapNotNull null
+                val meters = ExploreFilter.distanceMeters(p, me)
+                dish.copy(
+                    name = name,
+                    placeId = p.id,
+                    placeName = p.name,
+                    placePrice = p.minPriceByDish[id],
+                    nearestDistance = meters?.let(GeoUtils::formatDistance) ?: "",
+                    imageUrl = DishPhotos.atPlace(p.dishPhotoByDish[id], dish.imageUrl, dish.createdBy, p.ownerId),
+                ) to (meters ?: Double.MAX_VALUE)
+            }
+        }.sortedBy { it.second }.map { it.first }
     }
 
     fun onQueryChange(value: String) {

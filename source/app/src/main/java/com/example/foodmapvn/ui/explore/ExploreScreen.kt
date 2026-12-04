@@ -53,6 +53,9 @@ import com.example.foodmapvn.data.model.Dish
 import com.example.foodmapvn.ui.components.FoodImage
 import com.example.foodmapvn.ui.components.InfoTag
 import com.example.foodmapvn.ui.components.PagerDots
+import com.example.foodmapvn.ui.components.SkeletonCard
+import com.example.foodmapvn.ui.components.SkeletonLine
+import com.example.foodmapvn.ui.components.skeletonItems
 import com.example.foodmapvn.ui.theme.FoodmapvnTheme
 import com.example.foodmapvn.ui.theme.SearchBarBg
 import com.example.foodmapvn.ui.theme.SuccessGreen
@@ -78,7 +81,8 @@ fun ExploreRoute(
         onSearchClick = onSearchClick,
         onDishClick = onDishClick,
         // Chưa có quán nào bán món -> mở Chi tiết đặc sản như cũ
-        onViewPlaces = { dish -> viewModel.topPlaceFor(dish.id)?.let(onPlaceClick) ?: onDishClick(dish) },
+        // Thẻ món của một quán -> mở đúng quán đó; đặc sản chưa có quán -> Chi tiết đặc sản
+        onViewPlaces = { dish -> (dish.placeId ?: viewModel.topPlaceFor(dish.id))?.let(onPlaceClick) ?: onDishClick(dish) },
         onOpenFilterSheet = { showFilterSheet = true },
         onFilterSelected = viewModel::onFilterSelected,
         onRegionClick = onRegionClick,
@@ -137,7 +141,9 @@ fun ExploreScreen(
                 onFilterSelected = onFilterSelected,
             )
         }
-        if (state.dishes.isEmpty() && state.regionName.isNotEmpty() && state.advancedFilters.activeCount > 0) {
+        if (state.isLoading) {
+            skeletonItems(count = 3, modifier = Modifier.padding(horizontal = 16.dp)) { SkeletonCard() }
+        } else if (state.dishes.isEmpty() && state.regionName.isNotEmpty() && state.advancedFilters.activeCount > 0) {
             item {
                 Text(
                     "Không có món nào có quán thỏa bộ lọc. Bấm \"Lọc\" để nới điều kiện.",
@@ -156,7 +162,7 @@ fun ExploreScreen(
                 )
             }
         }
-        items(state.dishes, key = { it.id }) { dish ->
+        items(state.dishes, key = { "${it.id}#${it.placeId.orEmpty()}" }) { dish ->
             DishCard(
                 dish = dish,
                 onClick = { onDishClick(dish) },
@@ -229,7 +235,12 @@ private fun SearchHeader(
                 modifier = Modifier.size(22.dp),
             )
             Spacer(Modifier.width(8.dp))
-            Column(Modifier.weight(1f)) {
+            if (state.isLoading) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    SkeletonLine(0.8f, 14.dp)
+                    SkeletonLine(0.55f, 10.dp)
+                }
+            } else Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         state.regionName,
@@ -314,32 +325,35 @@ private fun FilterChipItem(label: String, selected: Boolean, onClick: () -> Unit
 @Composable
 private fun DishCard(dish: Dish, onClick: () -> Unit, onViewPlaces: () -> Unit, modifier: Modifier = Modifier) {
     Column(modifier.fillMaxWidth()) {
-        Box(
-            Modifier
+        // Nhiều ảnh món của quán -> vuốt ngang để xem; bấm ảnh mở chi tiết như trước
+        com.example.foodmapvn.ui.components.PhotoPager(
+            photos = dish.photos.ifEmpty { listOfNotNull(dish.imageUrl) }
+                .map { com.example.foodmapvn.ui.components.PagerPhoto(it) },
+            fallbackArt = dish.art,
+            modifier = Modifier
                 .fillMaxWidth()
                 .height(150.dp)
-                .clip(RoundedCornerShape(12.dp))
-                .clickable(onClick = onClick)
-        ) {
-            FoodImage(dish.imageUrl, dish.art, Modifier.fillMaxSize())
-            PagerDots(
-                count = dish.photoCount,
-                selected = 0,
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .padding(bottom = 8.dp),
-            )
-        }
+                .clip(RoundedCornerShape(12.dp)),
+            showCounter = false,
+            onClick = onClick,
+        )
         Spacer(Modifier.height(10.dp))
         Text(dish.name, style = MaterialTheme.typography.titleMedium)
         Spacer(Modifier.height(4.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            InfoTag(
-                icon = R.drawable.ic_verified,
-                text = "${dish.verifiedPlaceCount} quán đã xác thực",
-                iconTint = SuccessGreen,
-            )
-            InfoTag(icon = R.drawable.ic_place_outline, text = "Gần nhất ${dish.nearestDistance}")
+        if (dish.placeName != null) {
+            // Món của một quán cụ thể: tên quán + khoảng cách
+            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                InfoTag(
+                    icon = if (dish.verifiedPlaceCount > 0) R.drawable.ic_verified else R.drawable.ic_store,
+                    text = dish.placeName,
+                    iconTint = if (dish.verifiedPlaceCount > 0) SuccessGreen else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                if (dish.nearestDistance.isNotBlank()) InfoTag(icon = R.drawable.ic_place_outline, text = dish.nearestDistance)
+            }
+        } else {
+            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                InfoTag(icon = R.drawable.ic_place_outline, text = "Chưa có quán bán món này")
+            }
         }
         if (dish.marketPrice != null || dish.bestTime != null) {
             Spacer(Modifier.height(2.dp))
@@ -357,7 +371,8 @@ private fun DishCard(dish: Dish, onClick: () -> Unit, onViewPlaces: () -> Unit, 
             Text(
                 text = buildAnnotatedString {
                     withStyle(SpanStyle(fontWeight = FontWeight.Bold, fontSize = 22.sp)) {
-                        append(dish.priceRange)
+                        // Giá tại quán nếu chủ quán đã nhập, không thì mặt bằng giá của món
+                        append(dish.placePrice?.let { java.text.NumberFormat.getInstance(java.util.Locale("vi", "VN")).format(it) + "đ" } ?: dish.priceRange)
                     }
                     withStyle(
                         SpanStyle(fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)

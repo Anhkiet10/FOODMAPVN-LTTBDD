@@ -15,6 +15,8 @@ data class ExploreUiState(
     /** Đã có vị trí thật: "gần nhất" và lọc khoảng cách dùng được. */
     val hasLocation: Boolean = false,
     val dishes: List<Dish> = emptyList(),
+    /** Đang chờ dữ liệu lần đầu: hiện khung skeleton. */
+    val isLoading: Boolean = false,
 ) {
     val subtitle: String
         get() = buildList {

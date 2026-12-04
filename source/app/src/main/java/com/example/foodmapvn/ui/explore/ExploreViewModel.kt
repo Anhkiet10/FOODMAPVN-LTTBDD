@@ -9,6 +9,9 @@ import com.example.foodmapvn.data.model.LatLng
 import com.example.foodmapvn.data.repository.DishRepository
 import com.example.foodmapvn.data.repository.LocationRepository
 import com.example.foodmapvn.di.appContainer
+import com.example.foodmapvn.data.model.PlaceSort
+import com.example.foodmapvn.domain.DishPhotos
+import com.example.foodmapvn.domain.DishPlaceSorter
 import com.example.foodmapvn.domain.ExploreFilter
 import com.example.foodmapvn.domain.ExploreFilters
 import com.example.foodmapvn.domain.GeoUtils
@@ -48,7 +51,38 @@ class ExploreViewModel(
         // Đổi sang tỉnh khác mà bộ lọc cũ không còn -> về "Tất cả"
         val quick = if (selected in region.quickFilters) selected else ExploreUiState.ALL
         val byName = if (quick == ExploreUiState.ALL) dishes else dishes.filter { it.name.contains(quick, ignoreCase = true) }
-        val matches = ExploreFilter.filterDishes(byName, places, advanced, me, nowMinutes())
+        val now = nowMinutes()
+        // Mỗi quán bán món là một thẻ: 3 quán phá lấu -> 3 thẻ (tên quán, khoảng cách, giá, ảnh của chính quán đó).
+        // Đặc sản chưa có quán nào bán vẫn có 1 thẻ.
+        val entries = byName.distinctBy { it.id }.flatMap { dish ->
+            val passing = places.distinctBy { it.id }
+                .filter { dish.id in it.dishIds && ExploreFilter.placePasses(it, advanced, me, now, dish.id, dish.priceLow) }
+            when {
+                passing.isNotEmpty() -> DishPlaceSorter.sort(passing, dish.id, me, now, PlaceSort.TRUST).map { dp ->
+                    val p = dp.place
+                    val menu = p.menuByDish[dish.id]
+                    val photosHere = DishPhotos.allAtPlace(menu?.photos.orEmpty(), listOfNotNull(dish.imageUrl), dish.createdBy, p.ownerId)
+                    dish.copy(
+                        name = menu?.name ?: dish.name,
+                        placeId = p.id,
+                        placeName = p.name,
+                        placePrice = p.minPriceByDish[dish.id],
+                        nearestDistance = dp.distanceMeters?.let { GeoUtils.formatDistance(it) } ?: "",
+                        // Ảnh món của chính quán này (không lấy ảnh quán, không lấy ảnh quán khác)
+                        imageUrl = DishPhotos.atPlace(p.dishPhotoByDish[dish.id], dish.imageUrl, dish.createdBy, p.ownerId),
+                        photoCount = photosHere.size.coerceAtLeast(1),
+                        // Tất cả ảnh món của chính quán này -> thẻ vuốt ngang được
+                        photos = photosHere,
+                        verifiedPlaceCount = if (p.isVerified) 1 else 0,
+                    ) to dp.distanceMeters
+                }
+                // Đặc sản chưa có quán: chỉ tên, không ảnh
+                advanced.isEmpty -> listOf(dish.copy(imageUrl = null, photoCount = 1, photos = emptyList()) to (null as Double?))
+                else -> emptyList()
+            }
+        }
+        // Có vị trí -> quán gần nhất lên trước; chưa có vị trí giữ thứ tự món / uy tín quán
+        val ordered = if (me != null) entries.sortedBy { it.second ?: Double.MAX_VALUE } else entries
         ExploreUiState(
             regionName = region.name,
             dishCount = region.dishCount,
@@ -58,14 +92,12 @@ class ExploreViewModel(
             selectedFilter = quick,
             advancedFilters = advanced,
             hasLocation = me != null,
-            dishes = matches.map { m ->
-                m.nearestMeters?.let { m.dish.copy(nearestDistance = GeoUtils.formatDistance(it)) } ?: m.dish
-            },
+            dishes = ordered.map { it.first },
         )
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
-        initialValue = ExploreUiState(),
+        initialValue = ExploreUiState(isLoading = true),
     )
 
     init {

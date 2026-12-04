@@ -21,6 +21,10 @@ data class DishDetail(
     val art: FoodArtType,
     val imageUrl: String?,
     val verifiedPlaceCount: Int,
+    /** Ảnh món (1–5); ảnh đầu = [imageUrl]. */
+    val photos: List<String> = emptyList(),
+    /** Chủ quán đã tạo món (dishes.createdBy); null = món chung do Admin tạo. */
+    val createdBy: String? = null,
 )
 
 /** Cách sắp xếp danh sách "Quán ngon gần bạn". */

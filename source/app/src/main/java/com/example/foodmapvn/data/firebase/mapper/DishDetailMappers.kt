@@ -21,7 +21,9 @@ fun DocumentSnapshot.toDishDetail(): DishDetail {
         priceUnit = str("unit") ?: "phần",
         category = FoodCategory.from(str("category")),
         art = str("art")?.let { runCatching { FoodArtType.valueOf(it) }.getOrNull() } ?: FoodArtType.BUN_BO,
-        imageUrl = str("imageUrl"),
+        imageUrl = str("imageUrl") ?: strings("photos").firstOrNull(),
         verifiedPlaceCount = int("verifiedPlaceCount"),
+        photos = strings("photos").ifEmpty { listOfNotNull(str("imageUrl")) },
+        createdBy = str("createdBy"),
     )
 }
